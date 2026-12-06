@@ -7,6 +7,17 @@ import { PlanSteps } from "@/components/PlanSteps";
 import type { Hashtags, Plan, Review } from "@/lib/types";
 import { SubmitButton } from "@/components/SubmitButton";
 import { FileDrop } from "@/components/FileDrop";
+import { pickCaptionTags, splitCaptionTags, withCaptionTags } from "@/lib/caption-tags";
+
+/**
+ * 最終キャプションの初期値
+ * キャプションの最後にハッシュタグが入っていればそのまま使う。
+ * 入っていない（この機能より前に作った素材など）ときは、候補の先頭から大2・中2・小1をつける
+ */
+function defaultFinalCaption(caption: string, h: Hashtags | null) {
+  if (splitCaptionTags(caption).tags.length || !h) return caption;
+  return withCaptionTags(caption, pickCaptionTags(h));
+}
 
 // S-07 完成報告
 export default async function ReportPage({ params }: PageProps<"/plans/[id]/report">) {
@@ -24,9 +35,7 @@ export default async function ReportPage({ params }: PageProps<"/plans/[id]/repo
 
   // 前回の報告があればその内容、無ければAIの素材を初期値にする
   const h = materials?.hashtags as Hashtags | null;
-  const defaultCaption =
-    reports?.[0]?.final_caption ??
-    [materials?.caption ?? "", h ? [...h.large, ...h.medium, ...h.small].map((t) => "#" + t).join(" ") : ""].join("\n\n");
+  const defaultCaption = reports?.[0]?.final_caption ?? defaultFinalCaption(materials?.caption ?? "", h);
 
   // サムネは非公開保存なので、一時的に見られるURL（1時間有効）を作る
   const latest = reports?.[0];

@@ -2,14 +2,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireOnboardedAccount } from "@/lib/account";
 import { PLAN_STATUS_LABELS, POST_TYPE_LABELS } from "@/lib/constants";
-import type { Bgm, Cut, Hashtags, Materials, Plan } from "@/lib/types";
+import type { Bgm, Cut, Materials, Plan } from "@/lib/types";
 import { MaterialSection } from "./MaterialSection";
 import { Tabs } from "@/components/Tabs";
 import { DeletePlanButton } from "@/components/DeletePlanButton";
 import { PlanSteps } from "@/components/PlanSteps";
-
-const hashtagText = (h: Hashtags | null) =>
-  h ? [...h.large, ...h.medium, ...h.small].map((t) => "#" + t).join(" ") : "";
+import { CaptionEditor } from "@/components/CaptionEditor";
+import { HashtagPicker } from "@/components/HashtagPicker";
+import { splitCaptionTags } from "@/lib/caption-tags";
 
 // S-06 素材確認・編集
 export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/materials">) {
@@ -31,6 +31,8 @@ export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/m
   };
   const cuts: Cut[] = [...(m?.reel_structure ?? []), { start: 0, end: 0, scene: "", shot: "", telop: "" }];
   const isReel = p.post_type === "reel";
+  // 今キャプションの最後に入っているハッシュタグ
+  const captionTags = splitCaptionTags(m?.caption ?? "").tags;
 
   return (
     <div className="space-y-6">
@@ -59,8 +61,9 @@ export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/m
                 key: "caption",
                 label: "キャプション",
                 content: (
-                  <MaterialSection planId={id} target="caption" title="キャプション" copyText={`${m.caption ?? ""}\n\n${hashtagText(m.hashtags)}`}>
-                    <textarea name="caption" rows={22} className="input" defaultValue={m.caption ?? ""} />
+                  <MaterialSection planId={id} target="caption" title="キャプション" copyText={m.caption ?? ""}>
+                    {/* ハッシュタグタブで選び直すとキャプションが変わるので、key で入力欄を作り直して最新にする */}
+                    <CaptionEditor key={m.caption ?? ""} name="caption" defaultValue={m.caption ?? ""} />
                   </MaterialSection>
                 ),
               },
@@ -68,20 +71,11 @@ export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/m
                 key: "hashtags",
                 label: `ハッシュタグ（${total}）`,
                 content: (
-                  <MaterialSection
-                    planId={id}
-                    target="hashtags"
-                    title={`ハッシュタグ（${total}個）`}
-                    copyText={hashtagText(m.hashtags)}
-                    note={<p className="mt-1 text-xs text-stone-500">スペース区切りで編集できます。合計30個以内にしてください。</p>}
-                  >
-                    {(["large", "medium", "small"] as const).map((k) => (
-                      <div key={k}>
-                        <label className="label">{{ large: "大規模（100万件以上）", medium: "中規模（10万〜100万件）", small: "小規模・ニッチ（10万件未満）" }[k]}</label>
-                        <textarea name={k} rows={2} className="input" defaultValue={(m.hashtags?.[k] ?? []).map((t) => "#" + t).join(" ")} />
-                      </div>
-                    ))}
-                  </MaterialSection>
+                  // タグを選んで「編集を保存」するだけのシンプルな画面
+                  <section className="card">
+                    <h2 className="h2">ハッシュタグ（候補{total}個）</h2>
+                    <HashtagPicker key={captionTags.join(" ")} planId={id} candidates={m.hashtags} selected={captionTags} />
+                  </section>
                 ),
               },
               {
