@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { runIdeaReview, runPlanFromIdea, type AnalysisContext } from "@/lib/agents/planner";
 import { loadIdeasForAI } from "@/lib/ideas";
 import { runWriter } from "@/lib/agents/writer";
+import { pickCaptionTags, splitCaptionTags, withCaptionTags } from "@/lib/caption-tags";
 import { runVideo } from "@/lib/agents/video";
 import { runAnalyst } from "@/lib/agents/analyst";
 import { chiefMakeTasks, chiefReview, chiefSummarize, type TaskKind } from "@/lib/agents/chief";
@@ -114,7 +115,11 @@ export async function adoptPlan(ctx: Ctx, planId: string) {
   const ideas = await loadIdeasForAI(supabase, plan.idea_ids ?? []);
   const [written, video] = await Promise.all([runWriter({ account, plan, ideas }), runVideo({ account, plan, ideas })]);
   if (plan.idea_ids?.length) await supabase.from("ideas").update({ status: "used" }).in("id", plan.idea_ids);
-  const materials = { ...written, ...video };
+  // AIが選んだ5つ（大2・中2・小1）を、キャプションの最後に書き込む
+  // picked は保存する列がないので、ここで取り除いておく
+  const { picked, ...writtenRest } = written;
+  const caption = withCaptionTags(splitCaptionTags(written.caption).body, pickCaptionTags(written.hashtags, picked));
+  const materials = { ...writtenRest, caption, ...video };
 
   const { error } = await supabase
     .from("materials")
@@ -164,6 +169,11 @@ export async function regenerateMaterial(ctx: Ctx, planId: string, target: Regen
   } else {
     const w = await runWriter({ account, plan, current: current as Materials, ideas, instruction: focus });
     update = { [target]: w[target] };
+    // キャプションを作り直しても、最後のハッシュタグ（選んだ5つ）はそのまま残す
+    if (target === "caption") {
+      const { tags } = splitCaptionTags((current as Materials | null)?.caption ?? "");
+      update = { caption: withCaptionTags(splitCaptionTags(w.caption).body, tags) };
+    }
   }
   await supabase.from("materials").update({ ...update, updated_at: new Date().toISOString() }).eq("plan_id", planId);
 }

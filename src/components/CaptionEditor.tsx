@@ -5,6 +5,7 @@
 import { useState, useTransition } from "react";
 import { findInstagram, findStores, type InstagramSearchResult } from "@/app/actions/places";
 import type { StoreInfo } from "@/lib/places";
+import { splitCaptionTags, withCaptionTags } from "@/lib/caption-tags";
 
 // 差し込む項目（チェックを外した項目は入れない）
 const ITEMS = [
@@ -81,9 +82,12 @@ export function CaptionEditor({ name, defaultValue }: { name: string; defaultVal
   function insert() {
     if (!selected) return;
     const block = toCaptionBlock(selected, items, instagram.trim().replace(/^@/, ""));
-    // 今のキャプションの最後に、空行をはさんで追加する
-    setCaption((prev) => (prev.trim() ? `${prev.trimEnd()}\n\n${block}` : block));
-    setMessage("キャプションの最後に追加しました。内容を確認して「編集を保存」を押してください。");
+    // 本文の最後（最後のハッシュタグ行があればその手前）に、空行をはさんで追加する
+    setCaption((prev) => {
+      const { body, tags } = splitCaptionTags(prev);
+      return withCaptionTags(body.trim() ? `${body}\n\n${block}` : block, tags);
+    });
+    setMessage("本文の最後（ハッシュタグの手前）に追加しました。内容を確認して「編集を保存」を押してください。");
     setSelected(null);
     setStores([]);
   }

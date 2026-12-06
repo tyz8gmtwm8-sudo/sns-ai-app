@@ -8,6 +8,8 @@ import { Tabs } from "@/components/Tabs";
 import { DeletePlanButton } from "@/components/DeletePlanButton";
 import { PlanSteps } from "@/components/PlanSteps";
 import { CaptionEditor } from "@/components/CaptionEditor";
+import { HashtagPicker } from "@/components/HashtagPicker";
+import { splitCaptionTags } from "@/lib/caption-tags";
 
 const hashtagText = (h: Hashtags | null) =>
   h ? [...h.large, ...h.medium, ...h.small].map((t) => "#" + t).join(" ") : "";
@@ -32,6 +34,8 @@ export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/m
   };
   const cuts: Cut[] = [...(m?.reel_structure ?? []), { start: 0, end: 0, scene: "", shot: "", telop: "" }];
   const isReel = p.post_type === "reel";
+  // 今キャプションの最後に入っているハッシュタグ
+  const captionTags = splitCaptionTags(m?.caption ?? "").tags;
 
   return (
     <div className="space-y-6">
@@ -60,8 +64,9 @@ export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/m
                 key: "caption",
                 label: "キャプション",
                 content: (
-                  <MaterialSection planId={id} target="caption" title="キャプション" copyText={`${m.caption ?? ""}\n\n${hashtagText(m.hashtags)}`}>
-                    <CaptionEditor name="caption" defaultValue={m.caption ?? ""} />
+                  <MaterialSection planId={id} target="caption" title="キャプション" copyText={m.caption ?? ""}>
+                    {/* ハッシュタグタブで選び直すとキャプションが変わるので、key で入力欄を作り直して最新にする */}
+                    <CaptionEditor key={m.caption ?? ""} name="caption" defaultValue={m.caption ?? ""} />
                   </MaterialSection>
                 ),
               },
@@ -74,7 +79,12 @@ export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/m
                     target="hashtags"
                     title={`ハッシュタグ（${total}個）`}
                     copyText={hashtagText(m.hashtags)}
-                    note={<p className="mt-1 text-xs text-stone-500">スペース区切りで編集できます。合計30個以内にしてください。</p>}
+                    note={
+                      <>
+                        <HashtagPicker key={captionTags.join(" ")} planId={id} candidates={m.hashtags} selected={captionTags} />
+                        <p className="mt-3 text-xs text-stone-500">下の候補はスペース区切りで編集できます。合計30個以内にしてください。</p>
+                      </>
+                    }
                   >
                     {(["large", "medium", "small"] as const).map((k) => (
                       <div key={k}>

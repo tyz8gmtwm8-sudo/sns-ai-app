@@ -6,6 +6,7 @@ import { requireOnboardedAccount, requireUser } from "@/lib/account";
 import { toErrorState, type ActionState } from "@/lib/action-state";
 import { adoptPlan, regenerateMaterial, submitCompletion, type RegenTarget } from "@/lib/workflows";
 import type { Bgm, Cut } from "@/lib/types";
+import { CAPTION_TAG_LIMIT, splitCaptionTags, withCaptionTags } from "@/lib/caption-tags";
 
 // ---------- S-05 企画 ----------
 // 以前に提案された企画（まだ採用していないもの）を採用する
@@ -107,6 +108,30 @@ export async function saveMaterial(_prev: ActionState, formData: FormData): Prom
   }
   revalidatePath(`/plans/${planId}/materials`);
   return { message: "保存しました" };
+}
+
+/**
+ * ハッシュタグ候補の画面でタップして選んだタグを、キャプションの最後に反映して保存する
+ * （本文はそのまま、最後のハッシュタグ行だけを入れ替える）
+ */
+export async function setCaptionTags(planId: string, tags: string[]): Promise<ActionState> {
+  if (tags.length > CAPTION_TAG_LIMIT) return { error: `キャプションに入れられるのは${CAPTION_TAG_LIMIT}個までです` };
+  try {
+    const { supabase } = await requireUser();
+    // 画面の古い内容で上書きしないよう、保存されている最新のキャプションを読んでから入れ替える
+    const { data, error: readError } = await supabase.from("materials").select("caption").eq("plan_id", planId).single();
+    if (readError) throw new Error(readError.message);
+    const { body } = splitCaptionTags(data.caption ?? "");
+    const { error } = await supabase
+      .from("materials")
+      .update({ caption: withCaptionTags(body, tags), updated_at: new Date().toISOString() })
+      .eq("plan_id", planId);
+    if (error) throw new Error(error.message);
+  } catch (e) {
+    return toErrorState(e);
+  }
+  revalidatePath(`/plans/${planId}/materials`);
+  return { message: "キャプションに反映しました" };
 }
 
 export async function regenerate(_prev: ActionState, formData: FormData): Promise<ActionState> {

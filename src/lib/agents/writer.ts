@@ -18,6 +18,17 @@ const schema = {
       },
       required: ["large", "medium", "small"],
     },
+    // 候補の中から、キャプションに実際に入れる5つ（大規模2・中規模2・小規模1）
+    picked: {
+      type: "object",
+      description: "hashtags の候補から、この投稿に一番合うものを large 2個・medium 2個・small 1個選ぶ。候補と同じ表記で「#」は付けない。",
+      properties: {
+        large: { type: "array", items: { type: "string" } },
+        medium: { type: "array", items: { type: "string" } },
+        small: { type: "array", items: { type: "string" } },
+      },
+      required: ["large", "medium", "small"],
+    },
     bgm: {
       type: "array",
       items: {
@@ -33,10 +44,10 @@ const schema = {
     },
     telops: { type: "array", items: { type: "string" } },
   },
-  required: ["caption", "hashtags", "bgm", "telops"],
+  required: ["caption", "hashtags", "picked", "bgm", "telops"],
 };
 
-export type WriterResult = { caption: string; hashtags: Hashtags; bgm: Bgm[]; telops: string[] };
+export type WriterResult = { caption: string; hashtags: Hashtags; picked: Hashtags; bgm: Bgm[]; telops: string[] };
 
 export async function runWriter(input: {
   account: Account;
