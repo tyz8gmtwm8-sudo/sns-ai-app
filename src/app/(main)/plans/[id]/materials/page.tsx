@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireOnboardedAccount } from "@/lib/account";
 import { PLAN_STATUS_LABELS, POST_TYPE_LABELS } from "@/lib/constants";
-import type { Bgm, Cut, Hashtags, Materials, Plan } from "@/lib/types";
+import type { Bgm, Cut, Materials, Plan } from "@/lib/types";
 import { MaterialSection } from "./MaterialSection";
 import { Tabs } from "@/components/Tabs";
 import { DeletePlanButton } from "@/components/DeletePlanButton";
@@ -10,9 +10,6 @@ import { PlanSteps } from "@/components/PlanSteps";
 import { CaptionEditor } from "@/components/CaptionEditor";
 import { HashtagPicker } from "@/components/HashtagPicker";
 import { splitCaptionTags } from "@/lib/caption-tags";
-
-const hashtagText = (h: Hashtags | null) =>
-  h ? [...h.large, ...h.medium, ...h.small].map((t) => "#" + t).join(" ") : "";
 
 // S-06 素材確認・編集
 export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/materials">) {
@@ -74,25 +71,11 @@ export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/m
                 key: "hashtags",
                 label: `ハッシュタグ（${total}）`,
                 content: (
-                  <MaterialSection
-                    planId={id}
-                    target="hashtags"
-                    title={`ハッシュタグ（${total}個）`}
-                    copyText={hashtagText(m.hashtags)}
-                    note={
-                      <>
-                        <HashtagPicker key={captionTags.join(" ")} planId={id} candidates={m.hashtags} selected={captionTags} />
-                        <p className="mt-3 text-xs text-stone-500">下の候補はスペース区切りで編集できます。合計30個以内にしてください。</p>
-                      </>
-                    }
-                  >
-                    {(["large", "medium", "small"] as const).map((k) => (
-                      <div key={k}>
-                        <label className="label">{{ large: "大規模（100万件以上）", medium: "中規模（10万〜100万件）", small: "小規模・ニッチ（10万件未満）" }[k]}</label>
-                        <textarea name={k} rows={2} className="input" defaultValue={(m.hashtags?.[k] ?? []).map((t) => "#" + t).join(" ")} />
-                      </div>
-                    ))}
-                  </MaterialSection>
+                  // タグを選んで「編集を保存」するだけのシンプルな画面
+                  <section className="card">
+                    <h2 className="h2">ハッシュタグ（候補{total}個）</h2>
+                    <HashtagPicker key={captionTags.join(" ")} planId={id} candidates={m.hashtags} selected={captionTags} />
+                  </section>
                 ),
               },
               {

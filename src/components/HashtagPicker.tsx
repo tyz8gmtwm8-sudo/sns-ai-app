@@ -1,15 +1,15 @@
 "use client";
-// ハッシュタグ候補をボタンで並べ、タップでキャプションに入れるタグ（最大5つ）を選び直す部品
-// 選ぶたびに、キャプションの最後のハッシュタグ行が書き換わって保存される
+// ハッシュタグ候補をボタンで並べ、キャプションに入れるタグ（最大5つ）を選び直す部品
+// タップで選ぶ・外す → 「編集を保存」を押すと、キャプションの最後のハッシュタグ行が書き換わる
 import { useState, useTransition } from "react";
 import { setCaptionTags } from "@/app/actions/plans";
 import { CAPTION_TAG_LIMIT } from "@/lib/caption-tags";
 import type { Hashtags } from "@/lib/types";
 
 const SIZES = [
-  { key: "large", label: "大規模" },
-  { key: "medium", label: "中規模" },
-  { key: "small", label: "小規模" },
+  { key: "large", label: "大規模（100万件以上）" },
+  { key: "medium", label: "中規模（10万〜100万件）" },
+  { key: "small", label: "小規模・ニッチ（10万件未満）" },
 ] as const;
 
 type Props = {
@@ -28,25 +28,30 @@ export function HashtagPicker({ planId, candidates, selected: initial }: Props) 
   // 候補にはないけれどキャプションに入っているタグ（手で書き足したもの・再生成で候補から消えたもの）
   const others = selected.filter((t) => !all.includes(t));
   const count = (key: keyof Hashtags) => selected.filter((t) => candidates?.[key]?.includes(t)).length;
+  // 保存していない変更があるか
+  const changed = selected.join(" ") !== initial.join(" ");
 
+  // タップは選ぶ・外すだけ（保存はしない）
   function toggle(tag: string) {
     setError("");
     setMessage("");
-    const next = selected.includes(tag) ? selected.filter((t) => t !== tag) : [...selected, tag];
-    if (next.length > CAPTION_TAG_LIMIT) {
+    if (selected.includes(tag)) {
+      setSelected(selected.filter((t) => t !== tag));
+    } else if (selected.length >= CAPTION_TAG_LIMIT) {
       setError(`選べるのは${CAPTION_TAG_LIMIT}個までです。先にどれかを外してください。`);
-      return;
+    } else {
+      setSelected([...selected, tag]);
     }
-    const before = selected;
-    setSelected(next); // 先に見た目を変えて、保存は後ろで行う
+  }
+
+  // 「編集を保存」でキャプションに反映する
+  function save() {
+    setError("");
+    setMessage("");
     startTransition(async () => {
-      const res = await setCaptionTags(planId, next);
-      if (res?.error) {
-        setSelected(before); // 保存に失敗したら元に戻す
-        setError(res.error);
-      } else {
-        setMessage(res?.message ?? "");
-      }
+      const res = await setCaptionTags(planId, selected);
+      if (res?.error) setError(res.error);
+      else setMessage(res?.message ?? "");
     });
   }
 
@@ -69,13 +74,15 @@ export function HashtagPicker({ planId, candidates, selected: initial }: Props) 
   };
 
   return (
-    <div className="mt-3 rounded-lg bg-stone-50 p-3">
-      <p className="text-sm font-semibold">キャプションに入れるタグ（{selected.length}/{CAPTION_TAG_LIMIT}）</p>
-      <p className="mt-1 text-xs text-stone-500">
-        タップで選ぶ・外すと、キャプションの最後のハッシュタグがすぐに書き換わります。
-        （今：大{count("large")}・中{count("medium")}・小{count("small")}）
+    <div className="mt-3">
+      <p className="text-sm font-semibold">
+        キャプションに入れるタグ（{selected.length}/{CAPTION_TAG_LIMIT}）
+        <span className="ml-2 text-xs font-normal text-stone-500">
+          大{count("large")}・中{count("medium")}・小{count("small")}
+        </span>
       </p>
-      <div className="mt-3 space-y-2">
+      <p className="mt-1 text-xs text-stone-500">タップで選ぶ・外して、「編集を保存」を押すとキャプションの最後のハッシュタグが書き換わります。</p>
+      <div className="mt-3 space-y-3">
         {SIZES.map((s) => (
           <div key={s.key}>
             <p className="text-xs text-stone-500">{s.label}</p>
@@ -89,9 +96,12 @@ export function HashtagPicker({ planId, candidates, selected: initial }: Props) 
           </div>
         )}
       </div>
-      {pending && <p className="mt-2 text-xs text-stone-500">保存しています…</p>}
-      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
-      {!pending && message && <p className="mt-2 text-xs text-green-700">{message}</p>}
+      <button type="button" onClick={save} disabled={pending} className="btn-outline mt-4">
+        {pending ? "保存しています…" : "編集を保存"}
+      </button>
+      {changed && !pending && !message && <p className="mt-2 text-xs text-amber-700">まだ保存されていません。</p>}
+      {error && <p className="mt-2 text-sm text-red-600">⚠️ {error}</p>}
+      {message && !pending && <p className="mt-2 text-sm text-emerald-700">{message}</p>}
     </div>
   );
 }

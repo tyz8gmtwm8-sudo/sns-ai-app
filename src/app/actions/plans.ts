@@ -1,7 +1,7 @@
 "use server";
 // 企画・素材・完成報告・タスクに関するServer Action
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { requireOnboardedAccount, requireUser } from "@/lib/account";
 import { toErrorState, type ActionState } from "@/lib/action-state";
 import { adoptPlan, regenerateMaterial, submitCompletion, type RegenTarget } from "@/lib/workflows";
@@ -131,6 +131,7 @@ export async function setCaptionTags(planId: string, tags: string[]): Promise<Ac
     return toErrorState(e);
   }
   revalidatePath(`/plans/${planId}/materials`);
+  refresh(); // ボタンから呼んだときも、画面（キャプションタブ）を確実に最新の内容にする
   return { message: "キャプションに反映しました" };
 }
 
