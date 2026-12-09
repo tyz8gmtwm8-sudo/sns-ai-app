@@ -1,11 +1,14 @@
 "use client";
 // キャプションの入力欄＋「店名からお店の情報を差し込む」機能
 // 店名で検索 → 候補から選ぶ → 住所・営業時間・インスタなどをキャプションの最後に追加する
+// ただしキャプションにグルメの型の「インスタ　@…」欄がある場合は、追加ではなく
+// その欄に直接入れる（候補は人が選ぶ。自動では決めない）
 // （追加したあと「編集を保存」を押すと保存される）
 import { useState, useTransition } from "react";
 import { findInstagram, findStores, type InstagramSearchResult } from "@/app/actions/places";
 import type { StoreInfo } from "@/lib/places";
 import { splitCaptionTags, withCaptionTags } from "@/lib/caption-tags";
+import { hasCaptionInstagramLine, setCaptionInstagram } from "@/lib/caption-instagram";
 
 // 差し込む項目（チェックを外した項目は入れない）
 const ITEMS = [
@@ -62,6 +65,27 @@ export function CaptionEditor({ name, defaultValue }: { name: string; defaultVal
     setIgResult(null);
   }
 
+  /**
+   * 選んだ（入力した）アカウントを、キャプションの「インスタ」欄に直接入れる
+   * 欄があれば caption を書き換えて true、無ければ何もせず false を返す
+   */
+  function applyInstagramToCaption(username: string, base: string = caption): boolean {
+    const filled = setCaptionInstagram(base, username);
+    if (filled === null) return false;
+    setCaption(filled);
+    setMessage("キャプションの『インスタ』欄に入れました。内容を確認して「編集を保存」を押してください。");
+    return true;
+  }
+
+  /** AI候補の「これにする」：入力欄に入れて、キャプションに「インスタ」欄があればそこへも直接入れる */
+  function pickCandidate(username: string) {
+    setInstagram(username);
+    setError("");
+    if (!applyInstagramToCaption(username)) {
+      setMessage("入力欄に入れました。キャプションに『インスタ』欄が無いので、『キャプションに追加』で本文の最後に追加できます。");
+    }
+  }
+
   function searchInstagram() {
     if (!selected) return;
     setIgResult(null);
@@ -81,12 +105,33 @@ export function CaptionEditor({ name, defaultValue }: { name: string; defaultVal
 
   function insert() {
     if (!selected) return;
-    const block = toCaptionBlock(selected, items, instagram.trim().replace(/^@/, ""));
+    const username = instagram.trim().replace(/^@/, "");
+    const { body, tags } = splitCaptionTags(caption);
+
+    // キャプションに「インスタ」欄がある場合は、まずその欄に入れる。
+    // そのときはブロック側に Instagram の行を重ねて入れない。
+    const filled = items.has("instagram") && username ? setCaptionInstagram(body, username) : null;
+    if (filled !== null) {
+      const otherItems = new Set(items);
+      otherItems.delete("instagram");
+      // ほかに入れる項目が無ければ、ブロックは追加せず「インスタ」欄への反映だけにする
+      const block = toCaptionBlock(selected, otherItems, "");
+      const hasOtherContent = block.split("\n").length > 1;
+      const nextBody = hasOtherContent ? `${filled}\n\n${block}` : filled;
+      setCaption(withCaptionTags(nextBody, tags));
+      setMessage(
+        hasOtherContent
+          ? "キャプションの『インスタ』欄に入れて、ほかのお店情報は本文の最後（ハッシュタグの手前）に追加しました。内容を確認して「編集を保存」を押してください。"
+          : "キャプションの『インスタ』欄に入れました。内容を確認して「編集を保存」を押してください。",
+      );
+      setSelected(null);
+      setStores([]);
+      return;
+    }
+
+    const block = toCaptionBlock(selected, items, username);
     // 本文の最後（最後のハッシュタグ行があればその手前）に、空行をはさんで追加する
-    setCaption((prev) => {
-      const { body, tags } = splitCaptionTags(prev);
-      return withCaptionTags(body.trim() ? `${body}\n\n${block}` : block, tags);
-    });
+    setCaption(withCaptionTags(body.trim() ? `${body}\n\n${block}` : block, tags));
     setMessage("本文の最後（ハッシュタグの手前）に追加しました。内容を確認して「編集を保存」を押してください。");
     setSelected(null);
     setStores([]);
@@ -157,6 +202,15 @@ export function CaptionEditor({ name, defaultValue }: { name: string; defaultVal
                 {!selected.instagram && (
                   <p className="mt-1 text-xs text-stone-500">Googleマップにはインスタが登録されていませんでした。下のボタンでAIに探してもらうか、分かれば入力してください（空なら入れません）。</p>
                 )}
+                {instagram.trim() && hasCaptionInstagramLine(caption) && (
+                  <button
+                    type="button"
+                    onClick={() => applyInstagramToCaption(instagram)}
+                    className="btn-outline mt-2 text-xs"
+                  >
+                    キャプションの『インスタ』欄に入れる
+                  </button>
+                )}
                 <button type="button" onClick={searchInstagram} disabled={igPending} className="btn-outline mt-2 text-xs">
                   {igPending ? "AIがGoogle検索で探しています…（10〜30秒）" : "🔍 Geminiでインスタを探す"}
                 </button>
@@ -168,6 +222,7 @@ export function CaptionEditor({ name, defaultValue }: { name: string; defaultVal
                     <p className="text-xs text-amber-800">
                       ⚠️ AIの検索結果なので、間違っている場合があります。リンクを開いて、お店の公式アカウントか確認してから選んでください。
                     </p>
+                    <p className="text-xs text-stone-500">「これにする」を押すと、キャプションに『インスタ』欄があればそこへ直接入ります（無い場合は入力欄に入ります）。</p>
                     {igResult.candidates.map((c) => (
                       <div key={c.username} className="flex items-start gap-2 rounded-lg border border-stone-200 p-2 text-sm">
                         <div className="min-w-0 flex-1">
@@ -183,7 +238,7 @@ export function CaptionEditor({ name, defaultValue }: { name: string; defaultVal
                           {c.profile?.biography && <span className="block line-clamp-2 text-xs text-stone-500">{c.profile.biography}</span>}
                           {c.reason && <span className="block text-xs text-stone-500">理由：{c.reason}</span>}
                         </div>
-                        <button type="button" onClick={() => setInstagram(c.username)} className="btn-outline shrink-0 text-xs">
+                        <button type="button" onClick={() => pickCandidate(c.username)} className="btn-outline shrink-0 text-xs">
                           これにする
                         </button>
                       </div>
@@ -198,6 +253,9 @@ export function CaptionEditor({ name, defaultValue }: { name: string; defaultVal
             <pre className="whitespace-pre-wrap rounded bg-stone-50 p-2 text-xs">
               {toCaptionBlock(selected, items, instagram.trim().replace(/^@/, ""))}
             </pre>
+            {items.has("instagram") && instagram.trim() && hasCaptionInstagramLine(caption) && (
+              <p className="text-xs text-stone-500">※ Instagramは上のプレビューの形ではなく、キャプションの『インスタ』欄に直接入ります。</p>
+            )}
             <p className="text-xs text-amber-800">⚠️ 営業時間などはGoogleマップの情報です。古い場合もあるので、お店の公式情報と見比べてください。</p>
             <div className="flex gap-2">
               <button type="button" onClick={insert} className="btn">キャプションに追加</button>

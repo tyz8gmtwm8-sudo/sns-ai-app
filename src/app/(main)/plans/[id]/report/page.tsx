@@ -7,6 +7,8 @@ import { PlanSteps } from "@/components/PlanSteps";
 import type { Hashtags, Plan, Review } from "@/lib/types";
 import { SubmitButton } from "@/components/SubmitButton";
 import { FileDrop } from "@/components/FileDrop";
+import { MediaUpload } from "@/components/MediaUpload";
+import { autoPostLabel, formatAutoPostAt, nextAutoPostAt } from "@/lib/schedule";
 import { pickCaptionTags, splitCaptionTags, withCaptionTags } from "@/lib/caption-tags";
 
 /**
@@ -22,7 +24,7 @@ function defaultFinalCaption(caption: string, h: Hashtags | null) {
 // S-07 完成報告
 export default async function ReportPage({ params }: PageProps<"/plans/[id]/report">) {
   const { id } = await params;
-  const { supabase, account } = await requireOnboardedAccount();
+  const { supabase, userId, account } = await requireOnboardedAccount();
   const { data: plan } = await supabase.from("plans").select("*").eq("id", id).eq("account_id", account.id).maybeSingle();
   // 見つからない（または別のアカウントの企画）ときは企画一覧へ
   if (!plan) redirect("/plans");
@@ -36,6 +38,9 @@ export default async function ReportPage({ params }: PageProps<"/plans/[id]/repo
   // 前回の報告があればその内容、無ければAIの素材を初期値にする
   const h = materials?.hashtags as Hashtags | null;
   const defaultCaption = reports?.[0]?.final_caption ?? defaultFinalCaption(materials?.caption ?? "", h);
+
+  // 今このタイミングで報告した場合の、自動投稿の予定（本日20:00、過ぎていれば明日20:00）
+  const scheduledPreview = nextAutoPostAt(new Date());
 
   // サムネは非公開保存なので、一時的に見られるURL（1時間有効）を作る
   const latest = reports?.[0];
@@ -70,6 +75,22 @@ export default async function ReportPage({ params }: PageProps<"/plans/[id]/repo
             <label className="label" htmlFor="thumbnail">サムネ画像（任意・3.5MBまで）</label>
             <FileDrop id="thumbnail" name="thumbnail" what="サムネ画像" hint="3.5MBまで" />
           </div>
+          <div>
+            <label className="label" htmlFor="media">完成した動画・画像（自動投稿する場合は必須）</label>
+            <MediaUpload userId={userId} planId={id} multiple={p.post_type === "carousel"} />
+          </div>
+          <div className="rounded-lg bg-stone-50 p-3">
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" name="auto_post" defaultChecked className="mt-0.5" />
+              <span>
+                完成したら20:00に自動投稿する
+                <span className="block text-xs text-stone-500">
+                  このまま報告すると、{autoPostLabel(scheduledPreview)}（{formatAutoPostAt(scheduledPreview)}）に自動投稿されます。
+                  完成した動画・画像を選んでいない場合は、自動投稿できません。
+                </span>
+              </span>
+            </label>
+          </div>
           <SubmitButton className="btn">編集長AIに完成報告する</SubmitButton>
         </ActionForm>
       </section>
@@ -92,9 +113,41 @@ export default async function ReportPage({ params }: PageProps<"/plans/[id]/repo
             </div>
           </div>
           <div className="mt-4 rounded-lg bg-stone-50 p-3 text-sm text-stone-700">
-            次は、InstagramアプリまたはMeta Business Suiteで予約投稿してください。公開されたら
-            <Link href="/posts" className="mx-1 underline">投稿の紐付け</Link>
-            で企画と結びつけます。
+            {p.auto_post ? (
+              <>自動投稿が予約されています。公開後は自動で企画と結びつきます。</>
+            ) : (
+              <>
+                次は、InstagramアプリまたはMeta Business Suiteで予約投稿してください。公開されたら
+                <Link href="/posts" className="mx-1 underline">投稿の紐付け</Link>
+                で企画と結びつけます。
+              </>
+            )}
+          </div>
+        </section>
+      )}
+
+      {(p.auto_post || p.post_error) && (
+        <section className="card">
+          <h2 className="h2">🕗 自動投稿の状態</h2>
+          <div className="mt-3 space-y-2 text-sm">
+            {p.scheduled_post_at && (
+              <p>
+                投稿予定：{formatAutoPostAt(new Date(p.scheduled_post_at))}
+                {p.status === "posted" ? "（投稿済み）" : p.status === "reported" ? "（予約中）" : ""}
+              </p>
+            )}
+            {p.status === "posted" && <p>✅ 自動投稿が完了しました。投稿は自動で企画と結びついています。</p>}
+            {p.post_error && (
+              <div className="rounded-lg bg-red-50 p-3 text-red-800">
+                <p>⚠️ 自動投稿に失敗しました（{p.post_attempts ?? 0}回目）</p>
+                <p className="mt-1 text-xs">{p.post_error}</p>
+                <p className="mt-1 text-xs">
+                  {(p.post_attempts ?? 0) < 3
+                    ? "翌日の20:00に、自動でもう一度投稿を試します。"
+                    : "自動投稿は中止しました。Instagramアプリから手動で投稿してください。"}
+                </p>
+              </div>
+            )}
           </div>
         </section>
       )}

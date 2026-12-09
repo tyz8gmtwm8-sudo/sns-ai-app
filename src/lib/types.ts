@@ -34,6 +34,11 @@ export type Plan = {
   created_at: string;
   adopted_at: string | null;
   idea_ids?: string[]; // どのネタ帳のネタから作ったか
+  // 自動投稿（0007で追加。古いデータでは無いことがあるので任意）
+  auto_post?: boolean;
+  scheduled_post_at?: string | null; // 投稿予定日時
+  post_attempts?: number; // 投稿を試した回数
+  post_error?: string | null; // 直近の投稿失敗理由
 };
 
 export type Hashtags = { large: string[]; medium: string[]; small: string[] };
