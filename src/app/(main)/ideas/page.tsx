@@ -2,7 +2,7 @@ import { requireOnboardedAccount } from "@/lib/account";
 import { acceptSuggestion, addIdea, deleteIdea, review, reuseIdea, updateIdeaMemo } from "@/app/actions/ideas";
 import { ActionForm } from "@/components/ActionForm";
 import { CreatePostForm } from "./CreatePostForm";
-import type { StoreOption } from "@/components/stores/StoreSelect";
+import { StoreSelect, type StoreOption } from "@/components/stores/StoreSelect";
 import type { Idea } from "@/lib/ideas";
 import { SubmitButton } from "@/components/SubmitButton";
 import { FileDrop } from "@/components/FileDrop";
@@ -71,6 +71,8 @@ export default async function IdeasPage() {
             <FileDrop id="photos" name="photos" multiple hint="3枚・合計3.5MBまで" />
             <p className="mt-1 text-xs text-stone-500">写真があると、AIが「実際に撮れている素材」を見て企画を考えます。</p>
           </div>
+          {/* お店（任意）：登録済みから選ぶか、その場で探して登録する */}
+          <StoreSelect stores={stores} />
           <SubmitButton className="btn">ネタ帳に追加</SubmitButton>
         </ActionForm>
       </details>
@@ -107,7 +109,7 @@ export default async function IdeasPage() {
 
               {idea.advice && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">💡 {idea.advice}</p>}
 
-              <CreatePostForm ideaId={idea.id} stores={stores} />
+              <CreatePostForm ideaId={idea.id} stores={stores} storeId={idea.store_id} />
 
               {/* あまり使わない操作は、小さくまとめる */}
               <div className="flex flex-wrap items-start gap-4 border-t border-stone-100 pt-3 text-sm">

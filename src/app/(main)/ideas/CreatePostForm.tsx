@@ -15,12 +15,15 @@ const CREATE_STEPS = [
 ];
 const CHIPS = ["リールで", "カルーセルで", "1枚投稿で", "料理のアップ中心", "季節感を出して"];
 
-export function CreatePostForm({ ideaId, stores }: { ideaId: string; stores: StoreOption[] }) {
+type Props = { ideaId: string; stores: StoreOption[]; storeId: string | null };
+
+export function CreatePostForm({ ideaId, stores, storeId }: Props) {
   return (
     <ActionForm action={createFromIdea} className="space-y-2" progressSteps={CREATE_STEPS}>
       <input type="hidden" name="idea_id" value={ideaId} />
-      {/* お店を選ぶと、キャプションの最後にお店の情報（住所・最寄駅・インスタ・価格など）が自動で入る */}
-      <StoreSelect stores={stores} />
+      {/* お店を選ぶと、キャプションの最後にお店の情報（インスタ・住所・交通・営業時間）が自動で入る */}
+      {/* ネタを追加したときに選んだお店を、最初から選んでおく */}
+      <StoreSelect stores={stores} defaultId={storeId} />
       {/* 要望の入力欄は、開いたときだけ表示する（閉じていても、入力した要望は一緒に送られる） */}
       <details className="text-sm">
         <summary className="cursor-pointer text-stone-600 hover:text-stone-900">✏️ 要望を伝える（任意）</summary>
