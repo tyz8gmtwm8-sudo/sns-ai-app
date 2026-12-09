@@ -24,9 +24,18 @@ const full = {
 };
 
 describe("buildStoreBlock（お店ブロックのテンプレート）", () => {
-  it("全部の項目があれば 店名・インスタ・住所・交通・営業時間 の5行になる（価格は載せない）", () => {
+  const LINE = "──────────────────";
+
+  it("グルメの型と同じ、区切り線の囲み（インスタ・住所・交通・営業時間）になる（価格は載せない）", () => {
     expect(buildStoreBlock(full)).toBe(
-      ["📍カフェA", "📷@cafe_a_kobe", "🏠兵庫県神戸市中央区三宮町1-1-1", "🚃三宮駅 徒歩4分", "⏰11:00〜20:00／火曜定休"].join("\n"),
+      [
+        LINE,
+        "インスタ　@cafe_a_kobe",
+        "住所　兵庫県神戸市中央区三宮町1-1-1",
+        "交通　三宮駅から徒歩4分",
+        "営業時間　11:00〜20:00 ※火曜定休",
+        LINE,
+      ].join("\n"),
     );
     expect(buildStoreBlock(full)).not.toContain("¥");
   });
@@ -38,33 +47,26 @@ describe("buildStoreBlock（お店ブロックのテンプレート）", () => {
     expect(shortAddress(null)).toBe("");
   });
 
-  it("店名がなくても、ブロックの先頭は📍で始まる（差し替えで見分けるため）", () => {
-    expect(buildStoreBlock({ ...full, name: "" }).startsWith("📍📷@cafe_a_kobe")).toBe(true);
-  });
-
-  it("空の項目は行ごと省く", () => {
+  it("分からない項目は【要確認】にする（行は消さない）", () => {
     const block = buildStoreBlock({
       ...full,
       instagram_account: null,
       address: null,
       nearest_station: null,
       walk_minutes: null,
+      opening_hours: null,
+      closed_days: null,
     });
-    expect(block).toBe(["📍カフェA", "⏰11:00〜20:00／火曜定休"].join("\n"));
+    expect(block).toBe([LINE, "インスタ　@【要確認】", "住所　【要確認】", "交通　【要確認】", "営業時間　【要確認】", LINE].join("\n"));
   });
 
-  it("営業時間も定休日もなければ ⏰ の行を出さない", () => {
-    const block = buildStoreBlock({ ...full, opening_hours: null, closed_days: null });
-    expect(block).not.toContain("⏰");
-  });
-
-  it("営業時間だけ・定休日だけのときは、ある方だけ出す", () => {
-    expect(buildStoreBlock({ ...full, closed_days: null })).toContain("⏰11:00〜20:00\n".trimEnd());
-    expect(buildStoreBlock({ ...full, opening_hours: null })).toContain("⏰火曜定休");
+  it("営業時間だけ・定休日だけのとき", () => {
+    expect(buildStoreBlock({ ...full, closed_days: null })).toContain("営業時間　11:00〜20:00\n");
+    expect(buildStoreBlock({ ...full, opening_hours: null })).toContain("営業時間　【要確認】 ※火曜定休");
   });
 
   it("駅はあるが徒歩が分からないときは駅名だけ", () => {
-    expect(buildStoreBlock({ ...full, walk_minutes: null })).toContain("🚃三宮駅\n");
+    expect(buildStoreBlock({ ...full, walk_minutes: null })).toContain("交通　三宮駅\n");
   });
 });
 
@@ -79,7 +81,7 @@ describe("putStoreBlock（キャプションへの差し込み）", () => {
   it("2回目は、前のお店ブロックを入れ替える（増えない）", () => {
     const once = putStoreBlock("本文です\n\n#タグ", block);
     const updated = putStoreBlock(once, buildStoreBlock({ ...full, walk_minutes: 6 }));
-    expect(updated.match(/📍/g)).toHaveLength(1);
+    expect(updated.match(/インスタ　/g)).toHaveLength(1);
     expect(updated).toContain("徒歩6分");
     expect(updated.endsWith("#タグ")).toBe(true);
   });
@@ -95,9 +97,14 @@ describe("putStoreBlock（キャプションへの差し込み）", () => {
 });
 
 describe("stripStoreInfoFromBody（AIが書いたお店の情報を取り除く）", () => {
-  it("📍の段落と、区切り線の囲みを取り除く", () => {
+  it("区切り線の囲みだけを取り除き、先頭の📍の行は残す", () => {
     const body = ["📍 カフェA｜兵庫/三宮", "本文です", "──────\nインスタ　@x\n住所　神戸市\n──────"].join("\n\n");
-    expect(stripStoreInfoFromBody(body)).toBe("本文です");
+    expect(stripStoreInfoFromBody(body)).toBe("📍 カフェA｜兵庫/三宮\n\n本文です");
+  });
+
+  it("📍の行があるキャプションでも、お店ブロックは最後の囲みだけを入れ替える", () => {
+    const caption = putStoreBlock("📍 カフェA｜兵庫/三宮\n\n本文です", buildStoreBlock(full));
+    expect(caption.startsWith("📍 カフェA｜兵庫/三宮\n\n本文です\n\n──")).toBe(true);
   });
 });
 
