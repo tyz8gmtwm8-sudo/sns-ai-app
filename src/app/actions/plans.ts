@@ -7,6 +7,8 @@ import { toErrorState, type ActionState } from "@/lib/action-state";
 import { adoptPlan, regenerateMaterial, submitCompletion, type RegenTarget } from "@/lib/workflows";
 import type { Bgm, Cut } from "@/lib/types";
 import { CAPTION_TAG_LIMIT, splitCaptionTags, withCaptionTags } from "@/lib/caption-tags";
+import { buildStoreBlock, putStoreBlock, stripStoreInfoFromBody } from "@/lib/stores/caption";
+import type { Store } from "@/lib/types";
 
 // ---------- S-05 企画 ----------
 // 以前に提案された企画（まだ採用していないもの）を採用する
@@ -133,6 +135,49 @@ export async function setCaptionTags(planId: string, tags: string[]): Promise<Ac
   revalidatePath(`/plans/${planId}/materials`);
   refresh(); // ボタンから呼んだときも、画面（キャプションタブ）を確実に最新の内容にする
   return { message: "キャプションに反映しました" };
+}
+
+/**
+ * 企画にお店を結びつけて、キャプションのお店ブロックを入れ替える（storeId が空なら外す）
+ * 結びつけておくと、あとでお店の調査・修正・確定をしたときにキャプションも自動で更新される
+ */
+export async function setPlanStore(planId: string, storeId: string): Promise<ActionState> {
+  try {
+    const { supabase, account } = await requireOnboardedAccount();
+    const { data: plan } = await supabase.from("plans").select("id, store_id").eq("id", planId).eq("account_id", account.id).maybeSingle();
+    if (!plan) return { error: "企画が見つかりませんでした" };
+
+    let store: Store | null = null;
+    if (storeId) {
+      const { data } = await supabase.from("stores").select("*").eq("id", storeId).eq("account_id", account.id).maybeSingle();
+      if (!data) return { error: "お店が見つかりませんでした" };
+      store = data as Store;
+    }
+
+    const { error: planError } = await supabase.from("plans").update({ store_id: store?.id ?? null }).eq("id", planId);
+    if (planError) throw new Error(planError.message);
+
+    const { data: m } = await supabase.from("materials").select("caption").eq("plan_id", planId).maybeSingle();
+    if (m) {
+      const { body, tags } = splitCaptionTags(m.caption ?? "");
+      // 初めてお店を選ぶときは、AIが書いたお店の情報（📍の行・区切り線の囲み）を取り除いてから付ける
+      const base = plan.store_id ? body : stripStoreInfoFromBody(body);
+      const caption =
+        store || plan.store_id ? putStoreBlock(withCaptionTags(base, tags), store ? buildStoreBlock(store) : "") : m.caption;
+      if (caption !== m.caption) {
+        const { error } = await supabase
+          .from("materials")
+          .update({ caption, updated_at: new Date().toISOString() })
+          .eq("plan_id", planId);
+        if (error) throw new Error(error.message);
+      }
+    }
+  } catch (e) {
+    return toErrorState(e);
+  }
+  revalidatePath(`/plans/${planId}/materials`);
+  refresh(); // キャプションタブの入力欄も最新にする
+  return { message: storeId ? "お店の情報をキャプションに入れました" : "お店の情報をキャプションから外しました" };
 }
 
 export async function regenerate(_prev: ActionState, formData: FormData): Promise<ActionState> {

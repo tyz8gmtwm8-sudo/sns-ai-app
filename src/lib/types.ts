@@ -34,6 +34,7 @@ export type Plan = {
   created_at: string;
   adopted_at: string | null;
   idea_ids?: string[]; // どのネタ帳のネタから作ったか
+  store_id?: string | null; // どのお店の投稿か（お店を選んだときだけ）
 };
 
 export type Hashtags = { large: string[]; medium: string[]; small: string[] };
@@ -73,4 +74,40 @@ export type ChiefSummary = {
   improvements: string[];
   next_suggestions: string[];
   message: string;
+};
+
+// ---------- お店（店舗情報） ----------
+/** 1日の営業時間帯（例：11:00〜15:00）。お昼と夜で分かれるお店は2つ以上になる */
+export type TimeRange = { open: string; close: string };
+/** 曜日ごとの営業時間（day: 0=日曜 〜 6=土曜）。ranges が空の曜日は定休日 */
+export type OpeningDay = { day: number; ranges: TimeRange[] };
+export type MenuPrice = { label: string; price: string };
+export type ConfidenceLevel = "high" | "low" | null;
+export type StoreConfidence = { instagram: ConfidenceLevel; prices: ConfidenceLevel };
+export type StoreStatus = "researching" | "needs_review" | "confirmed";
+
+export type Store = {
+  id: string;
+  account_id: string;
+  name: string;
+  area_query: string | null;
+  google_place_id: string;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  opening_hours: OpeningDay[] | null;
+  closed_days: string | null;
+  website_url: string | null;
+  nearest_station: string | null;
+  walk_minutes: number | null;
+  instagram_account: string | null;
+  menu_prices: MenuPrice[] | null;
+  source_urls: string[] | null;
+  confidence: StoreConfidence | null;
+  research_error: string | null;
+  status: StoreStatus;
+  researched_at: string | null;
+  confirmed_at: string | null;
+  created_at: string;
+  updated_at: string;
 };

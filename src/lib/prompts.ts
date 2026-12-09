@@ -13,7 +13,7 @@ export type AgentName =
   | "analyst" // 分析AI
   | "hearing" // AIヒアリング
   | "screenshot" // スクショ読み取り
-  | "store-instagram"; // お店のインスタ探し
+  | "store-research"; // お店のインスタ・価格の自動調査
 
 const dir = path.join(process.cwd(), "prompts");
 

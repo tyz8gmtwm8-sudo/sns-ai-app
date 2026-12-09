@@ -1,0 +1,132 @@
+// テンプレート関数（お店ブロック）と、営業時間・定休日の処理のテスト
+import { describe, expect, it } from "vitest";
+import { buildStoreBlock, putStoreBlock, stripStoreInfoFromBody } from "./caption";
+import { closedDaysFrom, summarizeHours, toOpeningHours } from "./hours";
+import type { OpeningDay } from "@/lib/types";
+
+// 曜日ごとの営業時間を作るための小さな関数（day: 0=日〜6=土）
+const week = (f: (day: number) => [string, string][]): OpeningDay[] =>
+  [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, ranges: f(day).map(([open, close]) => ({ open, close })) }));
+
+const full = {
+  name: "カフェA",
+  instagram_account: "@cafe_a_kobe",
+  nearest_station: "三宮駅",
+  walk_minutes: 4,
+  menu_prices: [
+    { label: "ランチ", price: "¥1,800〜" },
+    { label: "パフェ", price: "¥1,200" },
+  ],
+  // 火曜定休、他は 11:00〜20:00
+  opening_hours: week((d) => (d === 2 ? [] : [["11:00", "20:00"]])),
+  closed_days: "火曜定休",
+};
+
+describe("buildStoreBlock（お店ブロックのテンプレート）", () => {
+  it("全部の項目があれば4行になる", () => {
+    expect(buildStoreBlock(full)).toBe(
+      ["📍カフェA（@cafe_a_kobe）", "🚃三宮駅 徒歩4分", "💰ランチ ¥1,800〜・パフェ ¥1,200", "⏰11:00〜20:00／火曜定休"].join("\n"),
+    );
+  });
+
+  it("空の項目は行ごと省く", () => {
+    const block = buildStoreBlock({
+      ...full,
+      instagram_account: null,
+      nearest_station: null,
+      walk_minutes: null,
+      menu_prices: null,
+    });
+    expect(block).toBe(["📍カフェA", "⏰11:00〜20:00／火曜定休"].join("\n"));
+  });
+
+  it("営業時間も定休日もなければ ⏰ の行を出さない", () => {
+    const block = buildStoreBlock({ ...full, opening_hours: null, closed_days: null });
+    expect(block).not.toContain("⏰");
+  });
+
+  it("営業時間だけ・定休日だけのときは、ある方だけ出す", () => {
+    expect(buildStoreBlock({ ...full, closed_days: null })).toContain("⏰11:00〜20:00\n".trimEnd());
+    expect(buildStoreBlock({ ...full, opening_hours: null })).toContain("⏰火曜定休");
+  });
+
+  it("駅はあるが徒歩が分からないときは駅名だけ", () => {
+    expect(buildStoreBlock({ ...full, walk_minutes: null })).toContain("🚃三宮駅\n");
+  });
+});
+
+describe("putStoreBlock（キャプションへの差し込み）", () => {
+  const block = buildStoreBlock(full);
+
+  it("本文 → お店ブロック → ハッシュタグ行 の順に並ぶ", () => {
+    const caption = putStoreBlock("本文です\n\n保存してね\n\n#神戸カフェ #三宮ランチ", block);
+    expect(caption).toBe(`本文です\n\n保存してね\n\n${block}\n\n#神戸カフェ #三宮ランチ`);
+  });
+
+  it("2回目は、前のお店ブロックを入れ替える（増えない）", () => {
+    const once = putStoreBlock("本文です\n\n#タグ", block);
+    const updated = putStoreBlock(once, buildStoreBlock({ ...full, walk_minutes: 6 }));
+    expect(updated.match(/📍/g)).toHaveLength(1);
+    expect(updated).toContain("徒歩6分");
+    expect(updated.endsWith("#タグ")).toBe(true);
+  });
+
+  it("ハッシュタグがまだないときも、末尾にタグを入れる余地を残す（お店ブロックで終わる）", () => {
+    expect(putStoreBlock("本文です", block)).toBe(`本文です\n\n${block}`);
+  });
+
+  it("空のブロックを渡すと、お店ブロックを外す", () => {
+    const withBlock = putStoreBlock("本文です\n\n#タグ", block);
+    expect(putStoreBlock(withBlock, "")).toBe("本文です\n\n#タグ");
+  });
+});
+
+describe("stripStoreInfoFromBody（AIが書いたお店の情報を取り除く）", () => {
+  it("📍の段落と、区切り線の囲みを取り除く", () => {
+    const body = ["📍 カフェA｜兵庫/三宮", "本文です", "──────\nインスタ　@x\n住所　神戸市\n──────"].join("\n\n");
+    expect(stripStoreInfoFromBody(body)).toBe("本文です");
+  });
+});
+
+describe("営業時間・定休日", () => {
+  it("Places API の periods を曜日ごとの形にする（夜は翌日の閉店時刻もそのまま）", () => {
+    const hours = toOpeningHours([
+      { open: { day: 1, hour: 11, minute: 0 }, close: { day: 1, hour: 15, minute: 0 } },
+      { open: { day: 1, hour: 17, minute: 30 }, close: { day: 2, hour: 1, minute: 0 } },
+    ]);
+    expect(hours?.[1].ranges).toEqual([
+      { open: "11:00", close: "15:00" },
+      { open: "17:30", close: "01:00" },
+    ]);
+    expect(hours?.[0].ranges).toEqual([]);
+  });
+
+  it("close がないのは24時間営業", () => {
+    const hours = toOpeningHours([{ open: { day: 0, hour: 0, minute: 0 } }]);
+    expect(summarizeHours(hours)).toBe("24時間営業");
+    expect(closedDaysFrom(hours)).toBe("無休");
+  });
+
+  it("営業時間のない曜日を「◯曜定休」にする（月曜はじまりの順）", () => {
+    expect(closedDaysFrom(week((d) => (d === 2 ? [] : [["11:00", "20:00"]])))).toBe("火曜定休");
+    expect(closedDaysFrom(week((d) => (d === 0 || d === 1 ? [] : [["11:00", "20:00"]])))).toBe("月・日曜定休");
+  });
+
+  it("営業時間の情報がなければ定休日も出さない", () => {
+    expect(closedDaysFrom(null)).toBeNull();
+    expect(toOpeningHours(undefined)).toBeNull();
+  });
+
+  it("曜日で時間が違えば、まとめて書く", () => {
+    const hours = week((d) => (d === 0 || d === 6 ? [["10:00", "21:00"]] : [["11:00", "20:00"]]));
+    expect(summarizeHours(hours)).toBe("月〜金 11:00〜20:00／土日 10:00〜21:00");
+  });
+
+  it("お昼と夜で分かれるお店は「、」でつなぐ", () => {
+    const hours = week(() => [
+      ["11:30", "14:00"],
+      ["17:00", "22:00"],
+    ]);
+    expect(summarizeHours(hours)).toBe("11:30〜14:00、17:00〜22:00");
+  });
+});

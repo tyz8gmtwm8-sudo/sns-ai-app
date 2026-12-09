@@ -2,6 +2,7 @@ import { requireOnboardedAccount } from "@/lib/account";
 import { acceptSuggestion, addIdea, deleteIdea, review, reuseIdea, updateIdeaMemo } from "@/app/actions/ideas";
 import { ActionForm } from "@/components/ActionForm";
 import { CreatePostForm } from "./CreatePostForm";
+import type { StoreOption } from "@/components/stores/StoreSelect";
 import type { Idea } from "@/lib/ideas";
 import { SubmitButton } from "@/components/SubmitButton";
 import { FileDrop } from "@/components/FileDrop";
@@ -19,6 +20,13 @@ export default async function IdeasPage() {
   const { supabase, account } = await requireOnboardedAccount();
   const { data } = await supabase.from("ideas").select("*").eq("account_id", account.id).order("created_at", { ascending: false });
   const all = (data ?? []) as Idea[];
+  // 投稿を作るときに選べるお店（新しく更新した順）
+  const { data: storeRows } = await supabase
+    .from("stores")
+    .select("id, name, status, confidence, research_error")
+    .eq("account_id", account.id)
+    .order("updated_at", { ascending: false });
+  const stores = (storeRows ?? []) as StoreOption[];
   const suggestions = all.filter((i) => i.status === "suggested");
   const unused = all.filter((i) => i.status === "unused");
   const used = all.filter((i) => i.status === "used");
@@ -99,7 +107,7 @@ export default async function IdeasPage() {
 
               {idea.advice && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">💡 {idea.advice}</p>}
 
-              <CreatePostForm ideaId={idea.id} />
+              <CreatePostForm ideaId={idea.id} stores={stores} />
 
               {/* あまり使わない操作は、小さくまとめる */}
               <div className="flex flex-wrap items-start gap-4 border-t border-stone-100 pt-3 text-sm">

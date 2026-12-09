@@ -91,6 +91,8 @@ src/proxy.ts              … 全ページ共通のログイン判定
 src/lib/agents/           … AIエージェントの関数
 src/lib/workflows.ts      … 運用サイクル（編集長AIが各AIを順に呼ぶ処理）
 src/lib/instagram/        … Instagram API・データ同期・競合分析・自動レポート
+src/lib/stores/           … お店の情報（Google APIで取得・AIで自動調査・キャプションのお店ブロック）
+docs/                     … 機能の仕様書など
 src/app/(main)/           … ログイン後の画面
 src/app/api/cron/daily/   … 毎朝の定期実行
 ```
@@ -100,12 +102,14 @@ src/app/api/cron/daily/   … 毎朝の定期実行
 1. Supabaseでプロジェクトを作り、`supabase/migrations/` のSQLを `0001` から順にSQL Editorで実行
 2. SupabaseでGoogleログインを有効にする（Google CloudでOAuthクライアントを作成）
 3. [Google AI Studio](https://aistudio.google.com/apikey) でGemini APIキーを発行
-4. 環境変数を設定して起動
+4. （お店の機能を使う場合）Google Cloud コンソールで「Places API (New)」と「Routes API」を有効にして、APIキーを発行（`GOOGLE_MAPS_API_KEY`）
+5. 環境変数を設定して起動
 
 ```bash
 cp .env.example .env.local   # 値を入れる（各項目の説明はファイル内のコメント参照）
 npm install
 npm run dev                  # → http://localhost:3000
+npm test                     # テストを実行
 ```
 
 Instagram連携には、Meta for Developersで「ビジネス」タイプのアプリを作り、ビジネス向けFacebookログインの設定（configuration）を作成する必要があります。Instagramはプロアカウントで、Facebookページとリンクしている必要があります。

@@ -46,6 +46,14 @@ export function Sidebar({ account, accounts, unread }: Props) {
               </span>
             </NavLink>
           ))}
+          <p className="mt-4 px-3 text-xs font-semibold text-stone-400">情報</p>
+          <NavLink href="/stores" className={ITEM} activeClassName={ACTIVE}>
+            <span className="w-5 text-center">🏪</span>
+            <span className="flex flex-1 flex-col">
+              <span className="font-medium">お店</span>
+              <span className="text-[11px] opacity-60">住所・インスタ・価格を自動で調べる</span>
+            </span>
+          </NavLink>
         </nav>
 
         <nav className="mt-auto flex flex-col gap-1 border-t border-stone-100 pt-3">
@@ -77,6 +85,7 @@ export function Sidebar({ account, accounts, unread }: Props) {
           {FLOW.map((n) => (
             <NavLink key={n.href} href={n.href} activeClassName="font-bold text-stone-900">{n.no}{n.label}</NavLink>
           ))}
+          <NavLink href="/stores" activeClassName="font-bold text-stone-900">🏪お店</NavLink>
           <NavLink href="/settings" activeClassName="font-bold text-stone-900">設定</NavLink>
         </nav>
       </header>

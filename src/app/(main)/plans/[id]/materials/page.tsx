@@ -10,6 +10,8 @@ import { PlanSteps } from "@/components/PlanSteps";
 import { CaptionEditor } from "@/components/CaptionEditor";
 import { HashtagPicker } from "@/components/HashtagPicker";
 import { splitCaptionTags } from "@/lib/caption-tags";
+import { PlanStorePicker } from "@/components/stores/PlanStorePicker";
+import type { StoreOption } from "@/components/stores/StoreSelect";
 
 // S-06 素材確認・編集
 export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/materials">) {
@@ -21,6 +23,14 @@ export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/m
   const { data } = await supabase.from("materials").select("*").eq("plan_id", id).maybeSingle();
   const m = data as Materials | null;
   const p = plan as Plan;
+  // キャプションに入れられるお店（登録済みのもの）
+  const { data: storeRows } = await supabase
+    .from("stores")
+    .select("id, name, status, confidence, research_error")
+    .eq("account_id", account.id)
+    .order("updated_at", { ascending: false });
+  const stores = (storeRows ?? []) as StoreOption[];
+  const planStore = stores.find((s) => s.id === p.store_id);
 
   const total = m?.hashtags ? m.hashtags.large.length + m.hashtags.medium.length + m.hashtags.small.length : 0;
   // BGMを入力しやすいように、Instagram内3件・著作権フリー2件の空行を足しておく
@@ -59,9 +69,16 @@ export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/m
             tabs={[
               {
                 key: "caption",
-                label: "キャプション",
+                // 選んだお店が要確認なら、タブにも印を付ける
+                label: planStore?.status === "needs_review" ? "キャプション ⚠️" : "キャプション",
                 content: (
-                  <MaterialSection planId={id} target="caption" title="キャプション" copyText={m.caption ?? ""}>
+                  <MaterialSection
+                    planId={id}
+                    target="caption"
+                    title="キャプション"
+                    copyText={m.caption ?? ""}
+                    note={<PlanStorePicker key={p.store_id ?? ""} planId={id} stores={stores} currentId={p.store_id ?? null} />}
+                  >
                     {/* ハッシュタグタブで選び直すとキャプションが変わるので、key で入力欄を作り直して最新にする */}
                     <CaptionEditor key={m.caption ?? ""} name="caption" defaultValue={m.caption ?? ""} />
                   </MaterialSection>

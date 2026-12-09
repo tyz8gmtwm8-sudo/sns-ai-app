@@ -72,10 +72,11 @@ export async function reuseIdea(formData: FormData) {
 export async function createFromIdea(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const ideaId = String(formData.get("idea_id"));
   const instruction = String(formData.get("instruction") ?? "").trim() || undefined;
+  const storeId = String(formData.get("store_id") ?? "").trim() || undefined; // 選んだお店（任意）
   let planId: string;
   try {
     const ctx = await requireOnboardedAccount();
-    planId = await createPostFromIdea(ctx, ideaId, instruction);
+    planId = await createPostFromIdea(ctx, ideaId, instruction, storeId);
   } catch (e) {
     return toErrorState(e);
   }

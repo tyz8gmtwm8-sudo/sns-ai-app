@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { notify } from "@/lib/notify";
 import { analyzeCompetitors, getConnection, runScheduledReports, syncInstagram } from "@/lib/instagram/sync";
 import { reviewIdeas } from "@/lib/workflows";
+import { resumeStuckResearch } from "@/lib/stores/service";
 import type { Account } from "@/lib/types";
 
 // 処理に時間がかかるので、最大実行時間を延ばす（秒）
@@ -70,5 +71,14 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, results });
+  // お店の自動調査が「調査中」のまま止まっていたら、やり直す（画面からの調査が途中で止まったときの保険）
+  // 1件で最大200秒ほどかかるので、時間が残っているときだけ1件ずつ行う
+  let resumedStores = 0;
+  try {
+    if (Date.now() - started < 60 * 1000) resumedStores = await resumeStuckResearch(supabase, 1);
+  } catch (e) {
+    console.error("お店の調査のやり直しに失敗", e);
+  }
+
+  return NextResponse.json({ ok: true, results, resumedStores });
 }
