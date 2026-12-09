@@ -1,6 +1,6 @@
 // テンプレート関数（お店ブロック）と、営業時間・定休日の処理のテスト
 import { describe, expect, it } from "vitest";
-import { buildStoreBlock, putStoreBlock, stripStoreInfoFromBody } from "./caption";
+import { buildStoreBlock, putStoreBlock, shortAddress, stripStoreInfoFromBody } from "./caption";
 import { closedDaysFrom, summarizeHours, toOpeningHours } from "./hours";
 import type { OpeningDay } from "@/lib/types";
 
@@ -11,6 +11,7 @@ const week = (f: (day: number) => [string, string][]): OpeningDay[] =>
 const full = {
   name: "カフェA",
   instagram_account: "@cafe_a_kobe",
+  address: "〒650-0021 兵庫県神戸市中央区三宮町1-1-1",
   nearest_station: "三宮駅",
   walk_minutes: 4,
   menu_prices: [
@@ -23,19 +24,31 @@ const full = {
 };
 
 describe("buildStoreBlock（お店ブロックのテンプレート）", () => {
-  it("全部の項目があれば4行になる", () => {
+  it("全部の項目があれば 店名・インスタ・住所・交通・営業時間 の5行になる（価格は載せない）", () => {
     expect(buildStoreBlock(full)).toBe(
-      ["📍カフェA（@cafe_a_kobe）", "🚃三宮駅 徒歩4分", "💰ランチ ¥1,800〜・パフェ ¥1,200", "⏰11:00〜20:00／火曜定休"].join("\n"),
+      ["📍カフェA", "📷@cafe_a_kobe", "🏠兵庫県神戸市中央区三宮町1-1-1", "🚃三宮駅 徒歩4分", "⏰11:00〜20:00／火曜定休"].join("\n"),
     );
+    expect(buildStoreBlock(full)).not.toContain("¥");
+  });
+
+  it("住所の先頭の郵便番号（全角も）を取る", () => {
+    expect(shortAddress("〒650-0004 兵庫県神戸市")).toBe("兵庫県神戸市");
+    expect(shortAddress("〒６５０-０００４ 兵庫県神戸市")).toBe("兵庫県神戸市");
+    expect(shortAddress("兵庫県神戸市")).toBe("兵庫県神戸市");
+    expect(shortAddress(null)).toBe("");
+  });
+
+  it("店名がなくても、ブロックの先頭は📍で始まる（差し替えで見分けるため）", () => {
+    expect(buildStoreBlock({ ...full, name: "" }).startsWith("📍📷@cafe_a_kobe")).toBe(true);
   });
 
   it("空の項目は行ごと省く", () => {
     const block = buildStoreBlock({
       ...full,
       instagram_account: null,
+      address: null,
       nearest_station: null,
       walk_minutes: null,
-      menu_prices: null,
     });
     expect(block).toBe(["📍カフェA", "⏰11:00〜20:00／火曜定休"].join("\n"));
   });

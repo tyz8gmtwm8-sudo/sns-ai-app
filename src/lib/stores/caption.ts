@@ -1,43 +1,50 @@
 // キャプションに入れる「お店ブロック」を作るテンプレート関数
 // お店の情報はAIに書かせず、ここで決まった形に組み立てる（AIが書くのは本文だけ）
 //
-// 📍{店名}（{インスタ}）
+// 📍{店名}
+// 📷{インスタ}
+// 🏠{住所（〒と郵便番号は省く）}
 // 🚃{最寄駅} 徒歩{分}分
-// 💰{メニュー価格を「・」でつないだもの}
 // ⏰{営業時間の要約}／{定休日}
 //
-// 空の項目は、その行ごと省く
+// 空の項目は、その行ごと省く。メニュー価格はキャプションに載せない
 import type { Store } from "@/lib/types";
 import { summarizeHours } from "./hours";
 import { splitCaptionTags, withCaptionTags } from "@/lib/caption-tags";
 
 type StoreForCaption = Pick<
   Store,
-  "name" | "instagram_account" | "nearest_station" | "walk_minutes" | "menu_prices" | "opening_hours" | "closed_days"
+  "name" | "instagram_account" | "address" | "nearest_station" | "walk_minutes" | "opening_hours" | "closed_days"
 >;
 
-/** お店ブロック（複数行の文字列）を作る。店名もなければ空文字 */
+/** 「〒650-0004 兵庫県…」→「兵庫県…」（先頭の郵便番号を取る） */
+export function shortAddress(address: string | null | undefined) {
+  return (address ?? "").replace(/^\s*〒?\s*[0-9０-９]{3}[-－ー‐][0-9０-９]{4}\s*/, "").trim();
+}
+
+/** お店ブロック（複数行の文字列）を作る。何も情報がなければ空文字 */
 export function buildStoreBlock(store: StoreForCaption): string {
   const lines: string[] = [];
 
   const name = store.name?.trim();
+  if (name) lines.push(`📍${name}`);
+
   const ig = store.instagram_account?.trim();
-  if (name) lines.push(ig ? `📍${name}（${ig}）` : `📍${name}`);
-  else if (ig) lines.push(`📍${ig}`);
+  if (ig) lines.push(`📷${ig}`);
+
+  const address = shortAddress(store.address);
+  if (address) lines.push(`🏠${address}`);
 
   const station = store.nearest_station?.trim();
   const walk = store.walk_minutes;
   if (station && walk != null) lines.push(`🚃${station} 徒歩${walk}分`);
   else if (station) lines.push(`🚃${station}`);
 
-  const prices = (store.menu_prices ?? [])
-    .map((m) => [m.label?.trim(), m.price?.trim()].filter(Boolean).join(" "))
-    .filter(Boolean);
-  if (prices.length) lines.push(`💰${prices.join("・")}`);
-
   const hours = [summarizeHours(store.opening_hours), store.closed_days?.trim()].filter(Boolean);
   if (hours.length) lines.push(`⏰${hours.join("／")}`);
 
+  // お店ブロックは「📍で始まる段落」として見分けるので、店名がないときも先頭に📍を付ける
+  if (lines.length && !name) lines[0] = `📍${lines[0]}`;
   return lines.join("\n");
 }
 
