@@ -1,12 +1,28 @@
 // お店のインスタ・メニュー価格の自動調査（Web検索ができるAIを使う）
 // どのAIを使うかは環境変数 RESEARCH_PROVIDER で切り替える
-//   gemini（初期値）：Google検索＋ページ読み取り（URL Context）つきのGemini
-//   claude         ：web search / web fetch ツールつきのClaude
+//   gemini（初期値）：公式サイトのページだけを読むGemini（ページ読み取り＝URL Context。Google検索は使わない）
+//                     ※ 今のGeminiのキーではGoogle検索の利用枠がないため。公式サイトが分からないお店は調べない
+//   claude         ：web search / web fetch ツールつきのClaude（公式サイト→Web検索の順に調べる）
 // RESEARCH_API_KEY：そのAIのAPIキー（gemini で空なら GEMINI_API_KEY を使う）
 import Anthropic from "@anthropic-ai/sdk";
 import { generateWithSearch } from "@/lib/gemini";
 import { loadPrompt } from "@/lib/prompts";
 import { parseResearchResult, type ResearchResult } from "./research-result";
+
+/** やり直しても結果が変わらない失敗（再試行しない） */
+class NoRetryError extends Error {}
+
+/** 公式サイトが分からず、Geminiでは調べられないときのメッセージ */
+export const NO_WEBSITE_MESSAGE = "公式サイトが分からないため、インスタとメニュー価格を自動で調べられませんでした。手で入力してください";
+
+const providerName = () => ((process.env.RESEARCH_PROVIDER || "gemini").toLowerCase() === "claude" ? "claude" : "gemini");
+
+// 「https://www.instagram.com/cafe_a/」→「cafe_a」（アカウントではないページは除く）
+const NOT_ACCOUNT = new Set(["p", "reel", "reels", "explore", "stories", "accounts", "tv", "about", "developer"]);
+function instagramFromUrl(url: string | null) {
+  const m = url?.match(/^https?:\/\/(?:www\.)?instagram\.com\/([A-Za-z0-9._]{1,30})\/?(?:[?#].*)?$/i);
+  return m && !NOT_ACCOUNT.has(m[1].toLowerCase()) ? m[1] : null;
+}
 
 export type ResearchInput = { name: string; address: string | null; websiteUrl: string | null };
 
@@ -14,12 +30,17 @@ export type ResearchInput = { name: string; address: string | null; websiteUrl: 
 const CLAUDE_MODEL = "claude-opus-5-5";
 
 /** 調査AIへの依頼文 */
-function buildPrompt(input: ResearchInput) {
+function buildPrompt(input: ResearchInput, provider: "gemini" | "claude") {
   return [
     `# 店名\n${input.name}`,
     `# 住所\n${input.address || "不明"}`,
     `# 公式サイト（website_url）\n${input.websiteUrl || "なし"}`,
-  ].join("\n\n");
+    provider === "gemini"
+      ? "# 今回の調べ方\nWeb検索は使えません。上の公式サイトのページ（と、そのページからリンクされた同じサイトのメニューなどのページ）だけを読んで調べてください。そこに無い情報は null にしてください。"
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 /** Gemini（Google検索＋ページ読み取り）で調べて、返事の文章を返す */
@@ -28,6 +49,7 @@ async function askGemini(system: string, prompt: string) {
     system,
     prompt,
     urlContext: true,
+    googleSearch: false,
     apiKey: process.env.RESEARCH_API_KEY || undefined,
   });
   return text;
@@ -72,9 +94,11 @@ async function askClaude(system: string, prompt: string) {
 
 /** 1回分の調査（返事のJSONの検証まで） */
 async function researchOnce(input: ResearchInput): Promise<ResearchResult> {
+  const provider = providerName();
+  // Geminiは公式サイトのページしか読めないので、公式サイトが分からなければ調べない（推測で作らせないため）
+  if (provider === "gemini" && !input.websiteUrl) throw new NoRetryError(NO_WEBSITE_MESSAGE);
   const system = await loadPrompt("store-research");
-  const prompt = buildPrompt(input);
-  const provider = (process.env.RESEARCH_PROVIDER || "gemini").toLowerCase();
+  const prompt = buildPrompt(input, provider);
   const text = provider === "claude" ? await askClaude(system, prompt) : await askGemini(system, prompt);
   return parseResearchResult(text);
 }
@@ -89,6 +113,20 @@ export async function runResearch(
   input: ResearchInput,
   { retries = 3, timeBudgetMs = 200 * 1000, wait = sleep } = {},
 ): Promise<{ ok: true; result: ResearchResult } | { ok: false; error: string }> {
+  // Googleマップに登録されたサイトがInstagramなら、それがお店の公式アカウント（AIは使わない）
+  const fromMaps = instagramFromUrl(input.websiteUrl);
+  if (fromMaps) {
+    return {
+      ok: true,
+      result: {
+        instagram_account: `@${fromMaps}`,
+        menu_prices: null,
+        source_urls: input.websiteUrl!.startsWith("https://") ? [input.websiteUrl!] : [],
+        confidence: { instagram: "high", prices: null },
+      },
+    };
+  }
+
   const started = Date.now();
   let lastError = "";
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -103,6 +141,7 @@ export async function runResearch(
       return { ok: true, result: await researchOnce(input) };
     } catch (e) {
       lastError = e instanceof Error ? e.message : String(e);
+      if (e instanceof NoRetryError) break; // やり直しても同じ結果になる
       console.warn(`お店の自動調査に失敗（${attempt + 1}回目）: ${lastError}`);
     }
   }

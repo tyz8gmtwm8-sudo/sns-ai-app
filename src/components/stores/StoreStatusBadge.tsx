@@ -30,7 +30,7 @@ export function NeedsReviewNote({ store }: { store: Pick<Store, "status" | "conf
   return (
     <p className="text-xs text-amber-800">
       ⚠️ 要確認：
-      {store.research_error ? "自動調査に失敗しました。手で入力してください" : `${items.join("・")}の自信度が低いか、見つかりませんでした`}
+      {store.research_error ? "自動調査ができませんでした。手で入力してください" : `${items.join("・")}の自信度が低いか、見つかりませんでした`}
     </p>
   );
 }

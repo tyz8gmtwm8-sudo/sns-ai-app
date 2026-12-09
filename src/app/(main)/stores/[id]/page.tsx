@@ -48,7 +48,7 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
       {warning && <p className="card text-sm text-amber-800">⚠️ {warning}</p>}
       {researching && <ResearchPoller storeId={s.id} />}
       {s.research_error && (
-        <p className="card text-sm text-red-700">⚠️ 自動調査に失敗しました（3回やり直しました）：{s.research_error}</p>
+        <p className="card text-sm text-red-700">⚠️ 自動調査ができませんでした：{s.research_error}</p>
       )}
 
       {/* ---------- 調査結果と自信度 ---------- */}

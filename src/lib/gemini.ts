@@ -137,15 +137,20 @@ export async function generateJson<T>(opts: BaseOptions & { schema: object }): P
 export async function generateWithSearch(
   opts: BaseOptions & {
     urlContext?: boolean; // true にすると、文中のURLのページを読み取れるようにする（URL Context）
+    googleSearch?: boolean; // false にすると Google検索を使わない（初期値は true。検索の利用枠がないキー向け）
     apiKey?: string; // 空なら GEMINI_API_KEY を使う
   },
 ) {
+  const tools = [
+    ...(opts.googleSearch === false ? [] : [{ googleSearch: {} }]),
+    ...(opts.urlContext ? [{ urlContext: {} }] : []),
+  ];
   const res = await generate(
     {
       contents: buildContents(opts.prompt, opts.images),
       config: {
         systemInstruction: opts.system,
-        tools: opts.urlContext ? [{ googleSearch: {} }, { urlContext: {} }] : [{ googleSearch: {} }],
+        tools,
       },
     },
     // 検索の利用枠が無いときは、やり直しても無駄なのですぐに諦める
