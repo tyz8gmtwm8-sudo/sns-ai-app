@@ -13,6 +13,7 @@ const MAX_TOTAL_BYTES = 3.5 * 1024 * 1024; // サーバーへ送れる上限(4MB
 export async function addIdea(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const title = String(formData.get("title") ?? "").trim();
   const memo = String(formData.get("memo") ?? "").trim();
+  const storeId = String(formData.get("store_id") ?? "").trim() || null; // 選んだお店（任意）
   const photos = formData.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0);
 
   if (!title) return { error: "タイトル（お店の名前やテーマ）を入力してください" };
@@ -24,6 +25,11 @@ export async function addIdea(_prev: ActionState, formData: FormData): Promise<A
 
   try {
     const { supabase, userId, account } = await requireOnboardedAccount();
+    // 選んだお店が、このアカウントのものかを確かめる
+    if (storeId) {
+      const { data: store } = await supabase.from("stores").select("id").eq("id", storeId).eq("account_id", account.id).maybeSingle();
+      if (!store) return { error: "選んだお店が見つかりませんでした" };
+    }
     // 写真は非公開の保存場所に「ユーザーID/ideas/…」の形で保存する（本人だけが見られる）
     const photoPaths: string[] = [];
     for (const [i, f] of photos.entries()) {
@@ -37,7 +43,7 @@ export async function addIdea(_prev: ActionState, formData: FormData): Promise<A
     }
     const { error } = await supabase
       .from("ideas")
-      .insert({ user_id: userId, account_id: account.id, title, memo, photo_paths: photoPaths });
+      .insert({ user_id: userId, account_id: account.id, title, memo, photo_paths: photoPaths, store_id: storeId });
     if (error) throw new Error(error.message);
   } catch (e) {
     return toErrorState(e);
@@ -72,10 +78,11 @@ export async function reuseIdea(formData: FormData) {
 export async function createFromIdea(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const ideaId = String(formData.get("idea_id"));
   const instruction = String(formData.get("instruction") ?? "").trim() || undefined;
+  const storeId = String(formData.get("store_id") ?? "").trim() || undefined; // 選んだお店（任意）
   let planId: string;
   try {
     const ctx = await requireOnboardedAccount();
-    planId = await createPostFromIdea(ctx, ideaId, instruction);
+    planId = await createPostFromIdea(ctx, ideaId, instruction, storeId);
   } catch (e) {
     return toErrorState(e);
   }

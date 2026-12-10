@@ -5,6 +5,7 @@ import { runIdeaReview, runPlanFromIdea, type AnalysisContext } from "@/lib/agen
 import { loadIdeasForAI } from "@/lib/ideas";
 import { runWriter } from "@/lib/agents/writer";
 import { pickCaptionTags, splitCaptionTags, withCaptionTags } from "@/lib/caption-tags";
+import { buildStoreBlock, putStoreBlock, stripStoreInfoFromBody } from "@/lib/stores/caption";
 import { runVideo } from "@/lib/agents/video";
 import { runAnalyst } from "@/lib/agents/analyst";
 import { chiefMakeTasks, chiefReview, chiefSummarize, type TaskKind } from "@/lib/agents/chief";
@@ -12,9 +13,16 @@ import { notify } from "@/lib/notify";
 import { autoPostLabel, nextAutoPostAt } from "@/lib/schedule";
 import { REPORT_KIND_LABELS } from "@/lib/constants";
 import type { ImageInput } from "@/lib/gemini";
-import type { Account, ChiefSummary, Materials, Plan } from "@/lib/types";
+import type { Account, ChiefSummary, Materials, Plan, Store } from "@/lib/types";
 
 type Ctx = { supabase: SupabaseClient; userId: string; account: Account };
+
+/** 企画で選んだお店（選んでいなければ null） */
+async function getStore(supabase: SupabaseClient, storeId: string | null | undefined): Promise<Store | null> {
+  if (!storeId) return null;
+  const { data } = await supabase.from("stores").select("*").eq("id", storeId).maybeSingle();
+  return (data as Store | null) ?? null;
+}
 
 // ---------- 分析でわかったことを集める（企画づくりとネタ帳の見直しで使う） ----------
 async function loadAnalysis(supabase: SupabaseClient, accountId: string): Promise<AnalysisContext> {
@@ -34,8 +42,14 @@ async function loadAnalysis(supabase: SupabaseClient, accountId: string): Promis
 }
 
 // ---------- 1. ネタ帳のネタから企画を1件作り、そのまま素材づくりまで進める ----------
-export async function createPostFromIdea(ctx: Ctx, ideaId: string, instruction?: string) {
+export async function createPostFromIdea(ctx: Ctx, ideaId: string, instruction?: string, storeId?: string) {
   const { supabase, userId, account } = ctx;
+
+  // 選んだお店が、このアカウントのものかを確かめる
+  if (storeId) {
+    const { data: store } = await supabase.from("stores").select("id").eq("id", storeId).eq("account_id", account.id).maybeSingle();
+    if (!store) throw new Error("選んだお店が見つかりませんでした");
+  }
 
   // ネタの事実と写真・アドバイスを読み込む
   const { data: idea } = await supabase.from("ideas").select("advice").eq("id", ideaId).eq("account_id", account.id).maybeSingle();
@@ -47,7 +61,14 @@ export async function createPostFromIdea(ctx: Ctx, ideaId: string, instruction?:
   const draft = await runPlanFromIdea({ account, analysis: await loadAnalysis(supabase, account.id), ideas, instruction });
   const { data: plan, error } = await supabase
     .from("plans")
-    .insert({ user_id: userId, account_id: account.id, batch_id: crypto.randomUUID(), idea_ids: [ideaId], ...draft })
+    .insert({
+      user_id: userId,
+      account_id: account.id,
+      batch_id: crypto.randomUUID(),
+      idea_ids: [ideaId],
+      store_id: storeId ?? null,
+      ...draft,
+    })
     .select("id")
     .single();
   if (error || !plan) throw new Error(`企画の保存に失敗しました: ${error?.message}`);
@@ -114,12 +135,17 @@ export async function adoptPlan(ctx: Ctx, planId: string) {
 
   // ネタ帳の事実を渡して、投稿作成AIと動画構成AIを同時に動かす（待ち時間を短くするため）
   const ideas = await loadIdeasForAI(supabase, plan.idea_ids ?? []);
-  const [written, video] = await Promise.all([runWriter({ account, plan, ideas }), runVideo({ account, plan, ideas })]);
+  const store = await getStore(supabase, plan.store_id);
+  const [written, video] = await Promise.all([runWriter({ account, plan, ideas, store }), runVideo({ account, plan, ideas })]);
   if (plan.idea_ids?.length) await supabase.from("ideas").update({ status: "used" }).in("id", plan.idea_ids);
   // AIが選んだ5つ（大2・中2・小1）を、キャプションの最後に書き込む
   // picked は保存する列がないので、ここで取り除いておく
   const { picked, ...writtenRest } = written;
-  const caption = withCaptionTags(splitCaptionTags(written.caption).body, pickCaptionTags(written.hashtags, picked));
+  // お店を選んでいれば、AIの本文の後ろにお店ブロック（テンプレートで作る）をつなげる
+  const caption = withCaptionTags(
+    store ? putStoreBlock(stripStoreInfoFromBody(splitCaptionTags(written.caption).body), buildStoreBlock(store)) : splitCaptionTags(written.caption).body,
+    pickCaptionTags(written.hashtags, picked),
+  );
   const materials = { ...writtenRest, caption, ...video };
 
   const { error } = await supabase
@@ -168,12 +194,24 @@ export async function regenerateMaterial(ctx: Ctx, planId: string, target: Regen
     const v = await runVideo({ account, plan, current: current as Materials, ideas, instruction: focus });
     update = { reel_structure: v.reel_structure, shot_list: v.shot_list };
   } else {
-    const w = await runWriter({ account, plan, current: current as Materials, ideas, instruction: focus });
+    const w = await runWriter({
+      account,
+      plan,
+      current: current as Materials,
+      ideas,
+      instruction: focus,
+      store: await getStore(supabase, plan.store_id),
+    });
     update = { [target]: w[target] };
     // キャプションを作り直しても、最後のハッシュタグ（選んだ5つ）はそのまま残す
     if (target === "caption") {
       const { tags } = splitCaptionTags((current as Materials | null)?.caption ?? "");
-      update = { caption: withCaptionTags(splitCaptionTags(w.caption).body, tags) };
+      // お店を選んでいれば、お店ブロックもテンプレートで付け直す
+      const store = await getStore(supabase, plan.store_id);
+      const body = splitCaptionTags(w.caption).body;
+      update = {
+        caption: withCaptionTags(store ? putStoreBlock(stripStoreInfoFromBody(body), buildStoreBlock(store)) : body, tags),
+      };
     }
   }
   await supabase.from("materials").update({ ...update, updated_at: new Date().toISOString() }).eq("plan_id", planId);

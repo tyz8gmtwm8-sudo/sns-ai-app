@@ -14,8 +14,9 @@ const REQUEST_TIMEOUT_MS = 45 * 1000;
 // やり直しも含めた全体の上限。これを過ぎたら新しくやり直さない（画面の処理時間の上限を超えないため）
 const TOTAL_BUDGET_MS = 75 * 1000;
 
-function getClient() {
-  const apiKey = process.env.GEMINI_API_KEY;
+function getClient(keyOverride?: string) {
+  // keyOverride：別のキーを使いたいとき（例：自動調査用の RESEARCH_API_KEY）
+  const apiKey = keyOverride || process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY が設定されていません（.env.local を確認してください）");
   // 1回の呼び出しで返事を待つ時間の上限（これを過ぎたら諦めてやり直す）
   return new GoogleGenAI({ apiKey, httpOptions: { timeout: REQUEST_TIMEOUT_MS } });
@@ -38,8 +39,11 @@ export class AiError extends Error {
  * メインのモデルで3回失敗したら、軽いモデルに切り替えてもう一度試す。
  * retryOnQuota を false にすると、429（利用枠オーバー）のときはやり直さない。
  */
-async function generate(params: Omit<GenerateContentParameters, "model">, { retryOnQuota = true } = {}) {
-  const client = getClient();
+async function generate(
+  params: Omit<GenerateContentParameters, "model">,
+  { retryOnQuota = true, apiKey }: { retryOnQuota?: boolean; apiKey?: string } = {},
+) {
+  const client = getClient(apiKey);
   const attempts = [MODEL, MODEL, MODEL, FALLBACK_MODEL];
   const started = Date.now();
   let lastError: unknown;
@@ -130,17 +134,27 @@ export async function generateJson<T>(opts: BaseOptions & { schema: object }): P
  * Google検索を使いながら文章で答えを返させる（リサーチAI用）。
  * 参照したWebページの一覧も一緒に返す。
  */
-export async function generateWithSearch(opts: BaseOptions) {
+export async function generateWithSearch(
+  opts: BaseOptions & {
+    urlContext?: boolean; // true にすると、文中のURLのページを読み取れるようにする（URL Context）
+    googleSearch?: boolean; // false にすると Google検索を使わない（初期値は true。検索の利用枠がないキー向け）
+    apiKey?: string; // 空なら GEMINI_API_KEY を使う
+  },
+) {
+  const tools = [
+    ...(opts.googleSearch === false ? [] : [{ googleSearch: {} }]),
+    ...(opts.urlContext ? [{ urlContext: {} }] : []),
+  ];
   const res = await generate(
     {
       contents: buildContents(opts.prompt, opts.images),
       config: {
         systemInstruction: opts.system,
-        tools: [{ googleSearch: {} }],
+        tools,
       },
     },
     // 検索の利用枠が無いときは、やり直しても無駄なのですぐに諦める
-    { retryOnQuota: false },
+    { retryOnQuota: false, apiKey: opts.apiKey },
   );
   const chunks = res.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
   const sources = chunks
