@@ -32,9 +32,12 @@ export async function deletePlan(formData: FormData) {
   const planId = String(formData.get("plan_id"));
   const { supabase, account } = await requireOnboardedAccount();
 
-  // 完成報告で保存したサムネ画像は自動では消えないので、先に消しておく
-  const { data: reports } = await supabase.from("completion_reports").select("thumbnail_path").eq("plan_id", planId);
-  const paths = (reports ?? []).map((r) => r.thumbnail_path).filter(Boolean) as string[];
+  // 完成報告で保存したサムネ画像・完成メディアは自動では消えないので、先に消しておく
+  const { data: reports } = await supabase.from("completion_reports").select("thumbnail_path, media_paths").eq("plan_id", planId);
+  const paths = [
+    ...((reports ?? []).map((r) => r.thumbnail_path).filter(Boolean) as string[]),
+    ...((reports ?? []).flatMap((r) => (r.media_paths as string[] | null) ?? [])),
+  ];
   if (paths.length) await supabase.storage.from("thumbnails").remove(paths);
 
   // 別のアカウントの企画は消せないように、アカウントIDも条件に入れる
@@ -202,6 +205,8 @@ export async function reportCompletion(_prev: ActionState, formData: FormData): 
   const finalCaption = String(formData.get("final_caption") ?? "").trim();
   const file = formData.get("thumbnail");
   if (!finalCaption) return { error: "最終キャプションを入力してください" };
+  // 自動投稿（20:00）のオン/オフと、完成メディアの保存先パス（画面側でStorageに保存済み）
+  const autoPost = formData.get("auto_post") != null;
 
   try {
     const ctx = await requireOnboardedAccount();
@@ -220,7 +225,12 @@ export async function reportCompletion(_prev: ActionState, formData: FormData): 
       thumbnail = { path, image: { mimeType: file.type, base64: bytes.toString("base64") } };
     }
 
-    await submitCompletion(ctx, planId, finalCaption, thumbnail);
+    // メディアのパスは、本人のフォルダ（ユーザーIDから始まるもの）だけを受け付ける
+    const mediaPaths = formData
+      .getAll("media_paths")
+      .map(String)
+      .filter((p) => p.startsWith(`${ctx.userId}/`));
+    await submitCompletion(ctx, planId, finalCaption, thumbnail, { autoPost, mediaPaths });
   } catch (e) {
     return toErrorState(e);
   }

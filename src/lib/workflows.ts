@@ -10,6 +10,7 @@ import { runVideo } from "@/lib/agents/video";
 import { runAnalyst } from "@/lib/agents/analyst";
 import { chiefMakeTasks, chiefReview, chiefSummarize, type TaskKind } from "@/lib/agents/chief";
 import { notify } from "@/lib/notify";
+import { autoPostLabel, nextAutoPostAt } from "@/lib/schedule";
 import { REPORT_KIND_LABELS } from "@/lib/constants";
 import type { ImageInput } from "@/lib/gemini";
 import type { Account, ChiefSummary, Materials, Plan, Store } from "@/lib/types";
@@ -222,6 +223,7 @@ export async function submitCompletion(
   planId: string,
   finalCaption: string,
   thumbnail?: { path: string; image: ImageInput },
+  opts?: { autoPost?: boolean; mediaPaths?: string[] },
 ) {
   const { supabase, userId, account } = ctx;
   const plan = await getPlan(supabase, account.id, planId);
@@ -235,47 +237,93 @@ export async function submitCompletion(
     thumbnail: thumbnail?.image,
   });
 
+  // 自動投稿：オンでも、完成メディアが無ければ予約しない（手動投稿の流れのままにする）
+  const mediaPaths = opts?.mediaPaths ?? [];
+  const wantsAutoPost = opts?.autoPost ?? false;
+  const autoPost = wantsAutoPost && mediaPaths.length > 0;
+  const scheduledPostAt = autoPost ? nextAutoPostAt(new Date()) : null;
+
   await supabase.from("completion_reports").insert({
     user_id: userId,
     plan_id: planId,
     final_caption: finalCaption,
     thumbnail_path: thumbnail?.path ?? null,
+    media_paths: mediaPaths,
     review,
   });
 
-  // 撮影・編集・完成報告タスクを完了にし、5〜6の「予約投稿」「紐付け」タスクを追加
+  // 撮影・編集・完成報告タスクを完了にし、次のタスクを追加
+  // 自動投稿のときは「予約投稿」「紐付け」は自動で行われるので、予約を知らせるタスクだけにする
   if (plan.status !== "reported" && plan.status !== "posted" && plan.status !== "done") {
     await supabase
       .from("tasks")
       .update({ status: "done", done_at: new Date().toISOString() })
       .eq("plan_id", planId)
       .eq("status", "todo");
-    await supabase.from("tasks").insert([
-      {
-        user_id: userId,
-        account_id: account.id,
-        plan_id: planId,
-        title: "Instagramで予約投稿する",
-        detail: "確認事項をチェックしてから、InstagramまたはMeta Business Suiteで予約投稿してください。",
+    if (autoPost && scheduledPostAt) {
+      await supabase.from("tasks").insert([
+        {
+          user_id: userId,
+          account_id: account.id,
+          plan_id: planId,
+          title: `${autoPostLabel(scheduledPostAt)}に自動投稿されます`,
+          detail: "完成メディアと最終キャプションで、Instagramへ自動投稿します。公開後は自動で企画と紐付けます。",
+          link: `/plans/${planId}/report`,
+          sort: 0,
+        },
+      ]);
+    } else {
+      await supabase.from("tasks").insert([
+        {
+          user_id: userId,
+          account_id: account.id,
+          plan_id: planId,
+          title: "Instagramで予約投稿する",
+          detail: "確認事項をチェックしてから、InstagramまたはMeta Business Suiteで予約投稿してください。",
+          link: `/plans/${planId}/report`,
+          sort: 0,
+        },
+        {
+          user_id: userId,
+          account_id: account.id,
+          plan_id: planId,
+          title: "公開された投稿を企画と紐付ける",
+          detail: "投稿が公開されたら、投稿の紐付け画面で企画と結びつけてください。",
+          link: "/posts",
+          sort: 1,
+        },
+      ]);
+    }
+    await supabase
+      .from("plans")
+      .update({
+        status: "reported",
+        auto_post: autoPost,
+        scheduled_post_at: scheduledPostAt?.toISOString() ?? null,
+        post_attempts: 0,
+        post_error: null,
+      })
+      .eq("id", planId);
+    if (autoPost && scheduledPostAt) {
+      await notify(supabase, userId, account.id, {
+        title: "自動投稿を予約しました",
+        body: `「${plan.title}」を${autoPostLabel(scheduledPostAt)}に自動投稿します。`,
         link: `/plans/${planId}/report`,
-        sort: 0,
-      },
-      {
-        user_id: userId,
-        account_id: account.id,
-        plan_id: planId,
-        title: "公開された投稿を企画と紐付ける",
-        detail: "投稿が公開されたら、投稿の紐付け画面で企画と結びつけてください。",
-        link: "/posts",
-        sort: 1,
-      },
-    ]);
-    await supabase.from("plans").update({ status: "reported" }).eq("id", planId);
-    await notify(supabase, userId, account.id, {
-      title: "予約投稿のタスクを追加しました",
-      body: `「${plan.title}」の完成報告を確認しました。確認事項をチェックして予約投稿してください。`,
-      link: `/plans/${planId}/report`,
-    });
+      });
+    } else if (wantsAutoPost) {
+      // 自動投稿がオンなのにメディアが無いときは、そのことを知らせる
+      await notify(supabase, userId, account.id, {
+        title: "自動投稿には動画・画像が必要です",
+        body: `「${plan.title}」は、投稿する動画/画像がなかったため自動投稿を予約できませんでした。完成報告でメディアを追加するか、手動で予約投稿してください。`,
+        link: `/plans/${planId}/report`,
+      });
+    } else {
+      await notify(supabase, userId, account.id, {
+        title: "予約投稿のタスクを追加しました",
+        body: `「${plan.title}」の完成報告を確認しました。確認事項をチェックして予約投稿してください。`,
+        link: `/plans/${planId}/report`,
+      });
+    }
   }
   return review;
 }

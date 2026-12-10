@@ -6,6 +6,7 @@ const GRAPH = `https://graph.facebook.com/${VERSION}`;
 // 連携のときにユーザーに許可をもらう権限
 export const SCOPES = [
   "instagram_basic", // プロフィール・投稿一覧
+  "instagram_content_publish", // 投稿の公開（自動投稿）
   "instagram_manage_insights", // インサイト（リーチ・保存など）と競合の公開情報
   "pages_show_list", // Facebookページの一覧
   "pages_read_engagement", // ページ用トークンの取得
