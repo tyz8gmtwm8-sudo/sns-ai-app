@@ -6,6 +6,10 @@ import { requireOnboardedAccount } from "@/lib/account";
 import { toErrorState, type ActionState } from "@/lib/action-state";
 import { searchPlaces, type PlaceCandidate } from "@/lib/places";
 import { refreshStoreCaptions, registerStore, restartResearch, scheduleResearch } from "@/lib/stores/service";
+import { findStoreInstagram } from "@/lib/agents/store-instagram";
+import { getConnection } from "@/lib/instagram/sync";
+import { fetchProfile, type IgProfile } from "@/lib/instagram/graph";
+import { decrypt } from "@/lib/crypto";
 import type { MenuPrice, Store } from "@/lib/types";
 
 // ---------- 検索 ----------
@@ -148,4 +152,74 @@ export async function reresearchStore(formData: FormData) {
   await restartResearch(supabase, storeId);
   revalidatePath(`/stores/${storeId}`);
   revalidatePath("/stores");
+}
+
+// ---------- インスタの候補探し（AIが候補を出し、人が選ぶ） ----------
+export type InstagramSearchResult = {
+  candidates?: {
+    username: string;
+    reason: string;
+    // Instagram連携で確認できたときだけ入る（実在するビジネスアカウントの名前・自己紹介）
+    profile: IgProfile | null;
+  }[];
+  canVerify?: boolean; // Instagram連携していて、実在確認ができる状態か
+  error?: string;
+};
+
+/** Gemini（Google検索つき）で、お店のインスタの候補を探す */
+export async function findInstagramForStore(storeId: string): Promise<InstagramSearchResult> {
+  const { supabase, account } = await requireOnboardedAccount();
+  const { data: store } = await supabase
+    .from("stores")
+    .select("name, address, website_url")
+    .eq("id", storeId)
+    .eq("account_id", account.id)
+    .maybeSingle();
+  if (!store) return { error: "お店が見つかりませんでした" };
+  try {
+    const found = await findStoreInstagram({
+      name: store.name.slice(0, 100),
+      address: (store.address ?? "").slice(0, 200),
+      website: store.website_url?.slice(0, 300) ?? null,
+    });
+    if (!found.length) return { error: "インスタが見つかりませんでした。分かれば下の「手で修正する」で入力してください" };
+
+    // Instagram連携していれば、候補のアカウントが本当にあるかを確かめる
+    const conn = await getConnection(supabase, account.id);
+    const active = conn?.status === "active" ? conn : null;
+    const token = active ? decrypt(active.page_token_enc) : "";
+    const candidates = await Promise.all(
+      found.map(async (c) => ({ ...c, profile: active ? await fetchProfile(active.ig_user_id, c.username, token) : null })),
+    );
+    return { candidates, canVerify: !!active };
+  } catch (e) {
+    console.error(e);
+    const msg = e instanceof Error ? e.message : "";
+    // Google検索の利用枠がないキーでは 429 になる
+    if (/429|quota|RESOURCE_EXHAUSTED|利用回数の上限/i.test(msg)) {
+      return { error: "AIのGoogle検索の利用枠が足りないため、探せませんでした。分かれば下の「手で修正する」で入力してください" };
+    }
+    return { error: msg || "インスタの検索に失敗しました" };
+  }
+}
+
+/** 候補から選んだインスタを、お店に保存する（このお店を使っているキャプションの「インスタ」欄にも入る） */
+export async function setStoreInstagram(storeId: string, username: string): Promise<ActionState> {
+  const ig = "@" + username.trim().replace(/^@+/, "");
+  if (!/^@[A-Za-z0-9._]{1,30}$/.test(ig)) return { error: "インスタのアカウント名が正しくありません" };
+  try {
+    const { supabase, account } = await requireOnboardedAccount();
+    const { data: store } = await supabase.from("stores").select("confidence").eq("id", storeId).eq("account_id", account.id).maybeSingle();
+    if (!store) return { error: "お店が見つかりませんでした" };
+    // 人が確かめて選んだので、インスタの自信度は「高」にする
+    const confidence = { ...(store.confidence ?? { prices: null }), instagram: "high" };
+    const { error } = await supabase.from("stores").update({ instagram_account: ig, confidence }).eq("id", storeId);
+    if (error) throw new Error(error.message);
+    await refreshStoreCaptions(supabase, storeId);
+  } catch (e) {
+    return toErrorState(e);
+  }
+  revalidatePath(`/stores/${storeId}`);
+  revalidatePath("/stores");
+  return { message: `${ig} を保存しました（このお店を使っているキャプションの「インスタ」欄にも入りました）` };
 }

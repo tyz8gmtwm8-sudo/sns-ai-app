@@ -6,6 +6,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { SubmitButton } from "@/components/SubmitButton";
 import { CopyButton } from "@/components/CopyButton";
 import { ResearchPoller } from "@/components/stores/ResearchPoller";
+import { InstagramFinder } from "@/components/stores/InstagramFinder";
 import { NeedsReviewNote, StoreStatusBadge } from "@/components/stores/StoreStatusBadge";
 import { buildStoreBlock } from "@/lib/stores/caption";
 import { summarizeHours } from "@/lib/stores/hours";
@@ -73,6 +74,8 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
               )}
               <ConfidenceBadge level={s.confidence?.instagram} />
             </div>
+            {/* インスタが分からない・自信度が低いときは、AIに候補を探してもらえる */}
+            {(!s.instagram_account || s.confidence?.instagram !== "high") && <InstagramFinder storeId={s.id} />}
             <div className="flex flex-wrap items-start gap-2">
               <span className="w-24 text-stone-500">メニュー価格</span>
               <span className="flex-1">
