@@ -14,7 +14,8 @@ export type AgentName =
   | "hearing" // AIヒアリング
   | "screenshot" // スクショ読み取り
   | "store-research" // お店のインスタ・価格の自動調査
-  | "store-instagram"; // お店のインスタの候補探し（お店の画面の「インスタを探す」）
+  | "store-instagram" // お店のインスタの候補探し（お店の画面の「インスタを探す」）
+  | "competitor-suggest"; // 競合候補の提案
 
 const dir = path.join(process.cwd(), "prompts");
 

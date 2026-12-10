@@ -1,7 +1,8 @@
 "use client";
 // 競合・参考アカウントを1件ずつ追加・削除できる入力欄（アカウント方針フォームの中で使う）
 // 一覧の中身は、隠し項目（hidden）に「スペース区切り」で入れて、今までと同じ形で保存処理に送る
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { suggestCompetitors, type CompetitorSuggestResult } from "@/app/actions/competitors";
 
 // 「@tokyo_cafe」や「https://www.instagram.com/tokyo_cafe/」を「tokyo_cafe」にそろえる
 function toUsername(text: string) {
@@ -19,6 +20,20 @@ export function CompetitorInput({ name, defaultValue }: { name: string; defaultV
   const [list, setList] = useState<string[]>(defaultValue);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
+  // AIによる競合候補の提案
+  const [suggestResult, setSuggestResult] = useState<CompetitorSuggestResult | null>(null);
+  const [suggestPending, startSuggestTransition] = useTransition();
+
+  function searchSuggestions() {
+    setSuggestResult(null);
+    startSuggestTransition(async () => {
+      setSuggestResult(await suggestCompetitors());
+    });
+  }
+
+  function addCandidate(username: string) {
+    setList((prev) => [...new Set([...prev, username])]);
+  }
 
   function add() {
     // スペースや読点で区切って、まとめて貼り付けても追加できるようにする
@@ -82,6 +97,54 @@ export function CompetitorInput({ name, defaultValue }: { name: string; defaultV
       </div>
       {error && <p className="text-xs text-red-700">{error}</p>}
       <p className="text-xs text-stone-500">追加・削除したあとは、下の保存ボタンを押すと反映されます。</p>
+
+      <div className="space-y-2">
+        <button type="button" onClick={searchSuggestions} disabled={suggestPending} className="btn-outline text-xs">
+          {suggestPending ? "AIがGoogle検索で探しています…（10〜30秒）" : "🔍 AIに競合候補を提案してもらう"}
+        </button>
+        <p className="text-xs text-stone-500">アカウント作成時の回答（ジャンル・ターゲット・地域など）をもとに、参考になりそうなアカウントを探します。</p>
+        {suggestResult?.error && <p className="text-xs text-red-700">⚠️ {suggestResult.error}</p>}
+
+        {/* AIが見つけた候補。「追加」を押すと上の登録リストに入る（保存は今まで通り保存ボタン） */}
+        {suggestResult?.candidates && (
+          <div className="space-y-1">
+            <p className="text-xs text-amber-800">
+              ⚠️ AIの検索結果なので、間違っている場合があります。リンクを開いて、参考になるアカウントか確認してから追加してください。
+            </p>
+            {suggestResult.candidates.map((c) => {
+              const added = list.some((u) => u.toLowerCase() === c.username);
+              return (
+                <div key={c.username} className="flex items-start gap-2 rounded-lg border border-stone-200 p-2 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <a href={`https://www.instagram.com/${c.username}/`} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+                      @{c.username} ↗
+                    </a>
+                    {suggestResult.canVerify && (
+                      <span className={`ml-2 badge ${c.profile ? "bg-emerald-100 text-emerald-900" : "bg-stone-100 text-stone-600"}`}>
+                        {c.profile ? "✓ 実在を確認" : "確認できず"}
+                      </span>
+                    )}
+                    {c.profile?.name && <span className="block text-xs text-stone-700">{c.profile.name}</span>}
+                    {c.profile?.biography && <span className="block line-clamp-2 text-xs text-stone-500">{c.profile.biography}</span>}
+                    {c.reason && <span className="block text-xs text-stone-500">理由：{c.reason}</span>}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => addCandidate(c.username)}
+                    disabled={added}
+                    className="btn-outline shrink-0 text-xs disabled:opacity-50"
+                  >
+                    {added ? "追加済み" : "追加"}
+                  </button>
+                </div>
+              );
+            })}
+            {!suggestResult.canVerify && (
+              <p className="text-xs text-stone-500">設定画面でInstagram連携をすると、候補のアカウントが本当にあるかも確認できます。</p>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
