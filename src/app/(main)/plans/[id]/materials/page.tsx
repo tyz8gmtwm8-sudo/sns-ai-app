@@ -12,11 +12,13 @@ import { HashtagPicker } from "@/components/HashtagPicker";
 import { splitCaptionTags } from "@/lib/caption-tags";
 import { PlanStorePicker } from "@/components/stores/PlanStorePicker";
 import type { StoreOption } from "@/components/stores/StoreSelect";
+import { VideoEditor } from "@/components/video/VideoEditor";
+import { saveSheetFromStore } from "@/lib/video/spec";
 
 // S-06 素材確認・編集
 export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/materials">) {
   const { id } = await params;
-  const { supabase, account } = await requireOnboardedAccount();
+  const { supabase, account, userId } = await requireOnboardedAccount();
   const { data: plan } = await supabase.from("plans").select("*").eq("id", id).eq("account_id", account.id).maybeSingle();
   // 見つからない（または別のアカウントの企画）ときは企画一覧へ
   if (!plan) redirect("/plans");
@@ -43,6 +45,20 @@ export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/m
   const isReel = p.post_type === "reel";
   // 今キャプションの最後に入っているハッシュタグ
   const captionTags = splitCaptionTags(m?.caption ?? "").tags;
+
+  // 動画編集（リールのときだけ）：お店の詳しい情報と、この企画で最後に作った動画
+  let videoStore = null;
+  let latestJob = null;
+  if (isReel && m) {
+    const [storeRes, jobRes] = await Promise.all([
+      p.store_id
+        ? supabase.from("stores").select("name, address, nearest_station, walk_minutes, opening_hours, closed_days").eq("id", p.store_id).maybeSingle()
+        : Promise.resolve({ data: null }),
+      supabase.from("video_jobs").select("id, status, error").eq("plan_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    ]);
+    videoStore = storeRes.data;
+    latestJob = jobRes.data;
+  }
 
   return (
     <div className="space-y-6">
@@ -130,6 +146,27 @@ export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/m
                   </MaterialSection>
                 ),
               },
+              // 動画編集タブ（リールのときだけ）
+              ...(isReel
+                ? [
+                    {
+                      key: "video",
+                      label: "🎬 動画編集",
+                      content: (
+                        <VideoEditor
+                          planId={id}
+                          accountId={account.id}
+                          userId={userId}
+                          cuts={m.reel_structure ?? []}
+                          initialSheet={saveSheetFromStore(videoStore, p.title)}
+                          latestJob={latestJob}
+                          // ワーカーに Claude の鍵を入れたら、Vercel で VIDEO_AI_CLASSIFY=1 にすると「おまかせ」が選べる
+                          aiClassify={process.env.VIDEO_AI_CLASSIFY === "1"}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
               {
                 key: "telops",
                 label: "テロップ",

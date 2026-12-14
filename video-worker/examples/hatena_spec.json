@@ -1,0 +1,25 @@
+{
+  "sections": [
+    {"key": "exterior", "telop": {"sub": "まるでタイ！？", "main": "異国感あふれる本格グルメ"}, "style": "title"},
+    {"key": "interior", "telop": {"main": "現地に迷い込んだような\nオシャレ空間"}},
+    {"key": "food", "telop": {"main": "本格タイ料理がたまらない..."}}
+  ],
+  "save_sheet": {
+    "telop": "保存して行ってみてね！", "title": "HATENA", "subtitle": "タイ料理 ・ 東心斎橋",
+    "rows": [["住所","大阪市中央区東心斎橋1-17-2"],["アクセス","心斎橋駅から徒歩約3分"],["営業時間","17:30〜26:00"],["定休日","なし"],["予算","¥3,000〜¥4,000"]],
+    "note": "※ 最新情報はお店のSNS・公式情報をご確認ください", "duration": 3.6
+  },
+  "clips": [
+    {"path": "96989b3b-IMG_6416.mov", "section": "exterior"},
+    {"path": "8941664a-IMG_6415.mov", "section": "exterior"},
+    {"path": "caf4d25c-IMG_6409.mov", "section": "exterior", "start": 2.9, "duration": 1.8, "is_cheers": true},
+    {"path": "907e697c-IMG_6405.mov", "section": "interior"},
+    {"path": "9a9d5bfc-IMG_6406.mov", "section": "interior"},
+    {"path": "8d5f70a3-IMG_6408.mov", "section": "interior"},
+    {"path": "9a56a7f2-IMG_6413.mov", "section": "food"},
+    {"path": "1735d96f-IMG_6420.mov", "section": "food"},
+    {"path": "41c204a8-IMG_6484.mov", "section": "food"},
+    {"path": "7a81aebf-IMG_6407.mov", "section": "other"}
+  ],
+  "options": {"mosaic_faces": true}
+}

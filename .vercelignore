@@ -1,0 +1,2 @@
+# Vercel に送らないもの（動画編集ワーカーは Cloud Run に別でデプロイする）
+video-worker
