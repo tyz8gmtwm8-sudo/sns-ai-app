@@ -35,11 +35,13 @@
 
 ターミナルで、次のコマンドを1つずつ実行します（どのフォルダで実行しても大丈夫です）。
 
-Homebrew（Mac 用のインストール道具）で gcloud を入れます：
+Google 公式のインストーラーで gcloud を入れます（Apple シリコンの Mac の場合。ホームフォルダに入ります）：
 
 ```bash
-brew install --cask google-cloud-sdk
+cd ~ && curl -O https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-darwin-arm.tar.gz && tar -xzf google-cloud-cli-darwin-arm.tar.gz && ./google-cloud-sdk/install.sh
 ```
+
+新しいターミナルを開くと `gcloud` コマンドが使えるようになります。
 
 Google アカウントでログインします（ブラウザが開きます）：
 
@@ -61,10 +63,16 @@ gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregi
 
 ### 2-3. 秘密の値を Secret Manager（パスワード金庫）に入れる
 
-ワーカーとアプリが使う「合言葉」を作ります。次のコマンドで、長いランダムな文字列が表示されます。表示された値をメモしてください（あとで Vercel にも入れます）：
+ワーカーとアプリが使う「合言葉」を作り、金庫に入れます。同じ値を `.env.local` の `VIDEO_WORKER_SECRET` にも書いておきます（あとで Vercel にも入れます）：
 
 ```bash
 openssl rand -hex 32
+```
+
+表示された値を使って（入力待ちになったら貼り付けて Enter → Control + D）：
+
+```bash
+gcloud secrets create worker-secret --data-file=-
 ```
 
 Supabase の管理者キーを金庫に入れます。`.env.local` の `SUPABASE_SECRET_KEY` と同じ値を使います。
@@ -78,6 +86,7 @@ Cloud Run がこの金庫を読めるように許可します（`プロジェク
 
 ```bash
 gcloud secrets add-iam-policy-binding supabase-secret-key --member=serviceAccount:プロジェクト番号-compute@developer.gserviceaccount.com --role=roles/secretmanager.secretAccessor
+gcloud secrets add-iam-policy-binding worker-secret --member=serviceAccount:プロジェクト番号-compute@developer.gserviceaccount.com --role=roles/secretmanager.secretAccessor
 ```
 
 ### 2-4. デプロイする
@@ -88,11 +97,11 @@ gcloud secrets add-iam-policy-binding supabase-secret-key --member=serviceAccoun
 cd ~/sns運用AI/video-worker
 ```
 
-デプロイします。`https://xxxx.supabase.co` は `.env.local` の `NEXT_PUBLIC_SUPABASE_URL` の値、`合言葉` は 2-3 で作ったランダムな文字列に置き換えてください。
+デプロイします。`https://xxxx.supabase.co` は `.env.local` の `NEXT_PUBLIC_SUPABASE_URL` の値に置き換えてください。
 初回は 5〜10分ほどかかります。途中で「リポジトリを作りますか？」などと聞かれたら `Y` を入力します。
 
 ```bash
-gcloud run deploy video-worker --source . --region asia-northeast1 --memory 2Gi --cpu 2 --timeout 900 --concurrency 1 --min-instances 0 --max-instances 2 --no-cpu-throttling --allow-unauthenticated --set-env-vars SUPABASE_URL=https://xxxx.supabase.co,WORKER_SECRET=合言葉 --set-secrets SUPABASE_SERVICE_ROLE_KEY=supabase-secret-key:latest
+gcloud run deploy video-worker --source . --region asia-northeast1 --memory 2Gi --cpu 2 --timeout 900 --concurrency 1 --min-instances 0 --max-instances 2 --no-cpu-throttling --allow-unauthenticated --set-env-vars SUPABASE_URL=https://xxxx.supabase.co --set-secrets SUPABASE_SERVICE_ROLE_KEY=supabase-secret-key:latest,WORKER_SECRET=worker-secret:latest
 ```
 
 - `--no-cpu-throttling` は必須です（「受け付けました」と返事をした後も、裏で編集を続けるため）。
