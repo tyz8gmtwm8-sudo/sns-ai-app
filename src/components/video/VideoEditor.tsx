@@ -23,7 +23,21 @@ import {
 } from "@/lib/video/spec";
 
 type JobStatus = "queued" | "processing" | "done" | "error";
-type Job = { id: string; status: JobStatus; error?: string | null; url?: string | null; downloadUrl?: string | null };
+type Job = {
+  id: string;
+  status: JobStatus;
+  error?: string | null;
+  url?: string | null;
+  downloadUrl?: string | null;
+  updatedAt?: string; // 最後に状態が変わった時刻
+};
+
+// 編集中のまま、これ以上状態が変わらなければ「止まった」とみなす（ワーカーが途中で落ちた場合など）
+const STALL_MINUTES = 15;
+const isStalled = (job: Job | null, now: number) =>
+  !!job?.updatedAt &&
+  (job.status === "queued" || job.status === "processing") &&
+  now - new Date(job.updatedAt).getTime() > STALL_MINUTES * 60 * 1000;
 type Clip = { id: string; file: File; preview: string; section: string };
 
 type Props = {
@@ -32,13 +46,13 @@ type Props = {
   userId: string;
   cuts: Cut[]; // 構成案（場面かテロップが入っている行だけ）
   initialSheet: SaveSheet;
-  latestJob: { id: string; status: JobStatus; error: string | null } | null;
+  latestJob: { id: string; status: JobStatus; error: string | null; updatedAt: string } | null;
   aiClassify: boolean; // 「おまかせ（AIが分類）」を出すか（ワーカーに Claude の鍵を入れたら true にする）
 };
 
 const STATUS_TEXT: Record<JobStatus, string> = {
   queued: "受付済み（編集の開始待ち）",
-  processing: "編集中です（1本あたり1〜3分ほどかかります）",
+  processing: "編集中です（1本あたり1〜2分ほどかかります）",
   done: "完成しました",
   error: "エラーで止まりました",
 };
@@ -59,6 +73,7 @@ export function VideoEditor({ planId, accountId, userId, cuts, initialSheet, lat
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [job, setJob] = useState<Job | null>(latestJob);
+  const [now, setNow] = useState(() => Date.now()); // 止まったか判定するための「今」（10秒ごとに更新）
 
   // 画面を閉じるときに、プレビュー用のURLを片付ける
   const clipsRef = useRef(clips);
@@ -78,7 +93,8 @@ export function VideoEditor({ planId, accountId, userId, cuts, initialSheet, lat
       const res = await fetch(`/api/video-jobs/${jobId}`);
       if (!res.ok || stopped) return;
       const data = await res.json();
-      setJob({ id: jobId, status: data.status, error: data.error, url: data.url, downloadUrl: data.downloadUrl });
+      setJob({ id: jobId, status: data.status, error: data.error, url: data.url, downloadUrl: data.downloadUrl, updatedAt: data.updatedAt });
+      setNow(Date.now());
     };
     if (jobStatus === "done" || jobStatus === "error") {
       // 完成・エラー済みなら、URLを取りに行くだけ（見張りは不要）
@@ -181,7 +197,8 @@ export function VideoEditor({ planId, accountId, userId, cuts, initialSheet, lat
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error ?? `編集の開始に失敗しました（${res.status}）`);
       }
-      setJob({ id: created.id, status: "queued" });
+      setJob({ id: created.id, status: "queued", updatedAt: new Date().toISOString() });
+      setNow(Date.now());
       // 送った素材は画面から外す（もう一度作るときは選び直す）
       clips.forEach((c) => URL.revokeObjectURL(c.preview));
       setClips([]);
@@ -192,7 +209,8 @@ export function VideoEditor({ planId, accountId, userId, cuts, initialSheet, lat
     }
   }
 
-  const working = job && (job.status === "queued" || job.status === "processing");
+  const stalled = isStalled(job, now);
+  const working = job && (job.status === "queued" || job.status === "processing") && !stalled;
 
   return (
     <section className="card space-y-6">
@@ -208,10 +226,16 @@ export function VideoEditor({ planId, accountId, userId, cuts, initialSheet, lat
       {job && (
         <div className="space-y-3 rounded-lg bg-stone-50 p-4">
           <p className="text-sm font-medium">
-            {working && "⏳ "}
-            {job.status === "done" && "✅ "}
-            {job.status === "error" && "⚠️ "}
-            {STATUS_TEXT[job.status]}
+            {stalled ? (
+              `⚠️ ${STALL_MINUTES}分以上進んでいないため、止まった可能性があります。もう一度作ってください。`
+            ) : (
+              <>
+                {working && "⏳ "}
+                {job.status === "done" && "✅ "}
+                {job.status === "error" && "⚠️ "}
+                {STATUS_TEXT[job.status]}
+              </>
+            )}
           </p>
           {job.status === "error" && job.error && <p className="text-xs text-red-700">{job.error}</p>}
           {job.status === "done" && job.url && (

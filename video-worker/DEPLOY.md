@@ -101,7 +101,7 @@ cd ~/sns運用AI/video-worker
 初回は 5〜10分ほどかかります。途中で「リポジトリを作りますか？」などと聞かれたら `Y` を入力します。
 
 ```bash
-gcloud run deploy video-worker --source . --region asia-northeast1 --memory 2Gi --cpu 2 --timeout 900 --concurrency 1 --min-instances 0 --max-instances 2 --no-cpu-throttling --allow-unauthenticated --set-env-vars SUPABASE_URL=https://xxxx.supabase.co --set-secrets SUPABASE_SERVICE_ROLE_KEY=supabase-secret-key:latest,WORKER_SECRET=worker-secret:latest
+gcloud run deploy video-worker --source . --region asia-northeast1 --memory 4Gi --cpu 4 --timeout 900 --concurrency 1 --min-instances 0 --max-instances 2 --no-cpu-throttling --allow-unauthenticated --set-env-vars SUPABASE_URL=https://xxxx.supabase.co --set-secrets SUPABASE_SERVICE_ROLE_KEY=supabase-secret-key:latest,WORKER_SECRET=worker-secret:latest
 ```
 
 - `--no-cpu-throttling` は必須です（「受け付けました」と返事をした後も、裏で編集を続けるため）。

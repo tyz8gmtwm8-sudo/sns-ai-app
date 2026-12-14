@@ -57,5 +57,5 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/video-jobs/
     url = play.data?.signedUrl ?? null;
     downloadUrl = download.data?.signedUrl ?? null;
   }
-  return Response.json({ status: job.status, error: job.error, result: job.result, url, downloadUrl });
+  return Response.json({ status: job.status, error: job.error, result: job.result, url, downloadUrl, updatedAt: job.updated_at });
 }

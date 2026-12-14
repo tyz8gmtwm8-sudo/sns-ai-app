@@ -54,7 +54,7 @@ export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/m
       p.store_id
         ? supabase.from("stores").select("name, address, nearest_station, walk_minutes, opening_hours, closed_days").eq("id", p.store_id).maybeSingle()
         : Promise.resolve({ data: null }),
-      supabase.from("video_jobs").select("id, status, error").eq("plan_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+      supabase.from("video_jobs").select("id, status, error, updated_at").eq("plan_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     ]);
     videoStore = storeRes.data;
     latestJob = jobRes.data;
@@ -159,7 +159,7 @@ export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/m
                           userId={userId}
                           cuts={m.reel_structure ?? []}
                           initialSheet={saveSheetFromStore(videoStore, p.title)}
-                          latestJob={latestJob}
+                          latestJob={latestJob && { id: latestJob.id, status: latestJob.status, error: latestJob.error, updatedAt: latestJob.updated_at }}
                           // ワーカーに Claude の鍵を入れたら、Vercel で VIDEO_AI_CLASSIFY=1 にすると「おまかせ」が選べる
                           aiClassify={process.env.VIDEO_AI_CLASSIFY === "1"}
                         />
