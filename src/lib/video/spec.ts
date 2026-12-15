@@ -26,7 +26,7 @@ export type SaveSheet = {
   duration?: number;
 };
 
-export type VideoClip = { path: string; section?: string; duration?: number };
+export type VideoClip = { path: string; section?: string; duration?: number; mosaic?: boolean }; // mosaic: false でこの素材だけ顔モザイクなし
 
 export type VideoSpec = {
   sections: VideoSection[];

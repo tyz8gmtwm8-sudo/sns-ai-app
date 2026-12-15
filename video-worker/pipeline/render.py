@@ -77,9 +77,10 @@ def crop_to_content(png: str) -> tuple[int, int]:
 def make_segment(c: Clip, dst: str, opts: dict, blur_bg: bool = False, dur: float | None = None) -> str:
     """1カット分を作る（カット → 手ブレ補正 → 顔モザイク）。並行して呼ばれる。"""
     p = cut(c, dst, opts, blur_bg=blur_bg, dur=dur)
-    if opts.get("mosaic_faces"):
+    if opts.get("mosaic_faces") and c.mosaic is not False:   # 素材ごとにオフにできる
         m = p.replace(".mp4", "_m.mp4")
-        faces.mosaic_video(p, m)
+        found = faces.mosaic_video(p, m)
+        log.info("顔モザイク %s: %dコマ分", os.path.basename(c.path), found)
         os.remove(p)              # モザイク前のファイルは消す（Cloud Run では作業ファイルもメモリを使うため）
         p = m
     return p

@@ -38,7 +38,7 @@ const isStalled = (job: Job | null, now: number) =>
   !!job?.updatedAt &&
   (job.status === "queued" || job.status === "processing") &&
   now - new Date(job.updatedAt).getTime() > STALL_MINUTES * 60 * 1000;
-type Clip = { id: string; file: File; preview: string; section: string };
+type Clip = { id: string; file: File; preview: string; section: string; mosaic: boolean }; // mosaic: この素材に顔モザイクをかけるか
 
 type Props = {
   planId: string;
@@ -127,7 +127,7 @@ export function VideoEditor({ planId, accountId, userId, cuts, initialSheet, lat
     );
     setClips((prev) => [
       ...prev,
-      ...ok.map((file) => ({ id: crypto.randomUUID(), file, preview: URL.createObjectURL(file), section: "" })),
+      ...ok.map((file) => ({ id: crypto.randomUUID(), file, preview: URL.createObjectURL(file), section: "", mosaic: true })),
     ]);
   }
 
@@ -141,6 +141,8 @@ export function VideoEditor({ planId, accountId, userId, cuts, initialSheet, lat
 
   const setSection = (id: string, section: string) =>
     setClips((prev) => prev.map((c) => (c.id === id ? { ...c, section } : c)));
+  const setClipMosaic = (id: string, on: boolean) =>
+    setClips((prev) => prev.map((c) => (c.id === id ? { ...c, mosaic: on } : c)));
 
   // 区切りごとの素材の数（3本まで）
   const counts = useMemo(() => {
@@ -168,6 +170,7 @@ export function VideoEditor({ planId, accountId, userId, cuts, initialSheet, lat
           path: safeClipName(c.file.name, i),
           section: c.section || undefined, // 空なら AI が分類する
           duration: index >= 0 ? clipSeconds(usedCuts[index], counts.get(c.section) ?? 1) : undefined,
+          mosaic: c.mosaic ? undefined : false, // オフにした素材だけ「かけない」と伝える
         };
       }),
       options: { mosaic_faces: mosaic, stabilize },
@@ -281,6 +284,13 @@ export function VideoEditor({ planId, accountId, userId, cuts, initialSheet, lat
                         ))}
                         <option value={BACKGROUND_SECTION}>最後の店舗情報の背景に使う</option>
                       </select>
+                      {/* 料理だけの素材などはオフにすると、顔以外への誤ったモザイクを防げる */}
+                      {mosaic && (
+                        <label className="flex items-center gap-1 text-xs text-stone-600">
+                          <input type="checkbox" checked={c.mosaic} onChange={(e) => setClipMosaic(c.id, e.target.checked)} />
+                          顔モザイク（人が映っていない素材はオフにできます）
+                        </label>
+                      )}
                     </div>
                     <button type="button" className="text-xs text-stone-500 underline" onClick={() => removeClip(c.id)}>
                       外す

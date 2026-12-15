@@ -21,7 +21,8 @@ Next.js 側が video_jobs.spec に保存する JSON と同じ形。
   },
   "clips": [
     {"path": "IMG_6416.mov", "section": "exterior"},     # section 省略時は AI が自動分類
-    {"path": "IMG_6409.mov", "section": "exterior", "start": 2.9, "duration": 1.8}
+    {"path": "IMG_6409.mov", "section": "exterior", "start": 2.9, "duration": 1.8},
+    {"path": "IMG_6413.mov", "section": "food", "mosaic": false}   # この素材だけ顔モザイクをかけない
   ],
   "options": {"clip_seconds": 1.7, "max_clips_per_section": 3,
               "stabilize": true, "mosaic_faces": true}
@@ -39,6 +40,7 @@ class Clip:
     section: Optional[str] = None
     start: Optional[float] = None
     duration: Optional[float] = None
+    mosaic: Optional[bool] = None   # False ならこの素材には顔モザイクをかけない（料理だけの素材など）
     # 解析結果
     length: float = 0.0
     shake: float = 0.0
