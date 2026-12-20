@@ -30,11 +30,11 @@ export async function addIdea(_prev: ActionState, formData: FormData): Promise<A
       const { data: store } = await supabase.from("stores").select("id").eq("id", storeId).eq("account_id", account.id).maybeSingle();
       if (!store) return { error: "選んだお店が見つかりませんでした" };
     }
-    // 写真は非公開の保存場所に「ユーザーID/ideas/…」の形で保存する（本人だけが見られる）
+    // 写真は非公開の保存場所に「アカウントID/ideas/…」の形で保存する（チームのメンバーだけが見られる）
     const photoPaths: string[] = [];
     for (const [i, f] of photos.entries()) {
       const ext = f.name.split(".").pop() || "jpg";
-      const path = `${userId}/ideas/${Date.now()}-${i}.${ext}`;
+      const path = `${account.id}/ideas/${Date.now()}-${i}.${ext}`;
       const { error } = await supabase.storage
         .from("thumbnails")
         .upload(path, Buffer.from(await f.arrayBuffer()), { contentType: f.type });

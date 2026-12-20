@@ -1,19 +1,19 @@
 "use client";
 // 完成メディア（動画・画像）の選択欄
 // 動画は大きいので、サーバーを経由せずブラウザから直接Supabase Storageへ保存する
-// （サムネと同じバケット・同じ「ユーザーID/ファイル名」の形。保存先パスだけをフォームで送る）
+// （サムネと同じバケット・同じ「アカウントID/ファイル名」の形。保存先パスだけをフォームで送る）
 import { useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 type Props = {
-  userId: string;
+  accountId: string; // 保存先フォルダ（チームのメンバーで共有する）
   planId: string;
   multiple?: boolean; // カルーセルのときは複数選べる
 };
 
 type Uploaded = { path: string; name: string };
 
-export function MediaUpload({ userId, planId, multiple }: Props) {
+export function MediaUpload({ accountId, planId, multiple }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploaded, setUploaded] = useState<Uploaded[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -33,7 +33,7 @@ export function MediaUpload({ userId, planId, multiple }: Props) {
         continue;
       }
       const ext = file.name.split(".").pop() || (file.type.startsWith("video/") ? "mp4" : "jpg");
-      const path = `${userId}/${planId}-media-${Date.now()}-${i}.${ext}`;
+      const path = `${accountId}/${planId}-media-${Date.now()}-${i}.${ext}`;
       const { error: upError } = await supabase.storage.from("thumbnails").upload(path, file, { contentType: file.type });
       if (upError) {
         setError(`保存に失敗しました: ${upError.message}`);

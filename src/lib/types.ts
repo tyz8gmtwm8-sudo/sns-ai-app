@@ -13,7 +13,9 @@ export type Policy = {
 
 export type Account = {
   id: string;
-  user_id: string;
+  user_id: string; // 作った人
+  team_id: string; // どのチームのアカウントか
+  teams?: { name: string } | null; // チーム名（一覧を取るときに一緒に読み込む）
   name: string | null; // 切り替えメニューに表示する呼び名
   genres: string[];
   genre_other: string | null;

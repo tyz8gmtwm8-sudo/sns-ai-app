@@ -15,10 +15,10 @@ export async function requireUser() {
   return { supabase, userId };
 }
 
-/** 自分のアカウント一覧（作った順） */
+/** 自分が見られるアカウント一覧（作った順）。チームのメンバーのアカウントも含む（RLSが絞り込む） */
 export async function listAccounts() {
-  const { supabase, userId } = await requireUser();
-  const { data } = await supabase.from("accounts").select("*").eq("user_id", userId).order("created_at");
+  const { supabase } = await requireUser();
+  const { data } = await supabase.from("accounts").select("*, teams(name)").order("created_at");
   return (data ?? []) as Account[];
 }
 
@@ -30,14 +30,17 @@ export async function getOrCreateAccount() {
   const { supabase, userId } = await requireUser();
   const currentId = (await cookies()).get(CURRENT_ACCOUNT_COOKIE)?.value;
 
-  const { data } = await supabase.from("accounts").select("*").eq("user_id", userId).order("created_at");
+  // チームで見られるアカウントすべて（RLSが「自分のチームの分」だけに絞り込む）
+  const { data, error: listError } = await supabase.from("accounts").select("*, teams(name)").order("created_at");
+  // 読み込みに失敗したときは「0件」と勘違いして新しいアカウントを作らないよう、ここで止める
+  if (listError) throw new Error(`アカウントの読み込みに失敗しました: ${listError.message}`);
   const accounts = (data ?? []) as Account[];
   const account = accounts.find((a) => a.id === currentId) ?? accounts[0];
   if (account) return { supabase, userId, account, accounts };
 
   const { data: created, error } = await supabase
     .from("accounts")
-    .insert({ user_id: userId })
+    .insert({ user_id: userId }) // チーム（team_id）はデータベースが自動で決める
     .select("*")
     .single();
   if (error) throw new Error(`アカウント作成に失敗しました: ${error.message}`);

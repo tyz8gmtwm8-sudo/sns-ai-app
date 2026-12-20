@@ -24,7 +24,7 @@ function defaultFinalCaption(caption: string, h: Hashtags | null) {
 // S-07 完成報告
 export default async function ReportPage({ params }: PageProps<"/plans/[id]/report">) {
   const { id } = await params;
-  const { supabase, userId, account } = await requireOnboardedAccount();
+  const { supabase, account } = await requireOnboardedAccount();
   const { data: plan } = await supabase.from("plans").select("*").eq("id", id).eq("account_id", account.id).maybeSingle();
   // 見つからない（または別のアカウントの企画）ときは企画一覧へ
   if (!plan) redirect("/plans");
@@ -77,7 +77,7 @@ export default async function ReportPage({ params }: PageProps<"/plans/[id]/repo
           </div>
           <div>
             <label className="label" htmlFor="media">完成した動画・画像（自動投稿する場合は必須）</label>
-            <MediaUpload userId={userId} planId={id} multiple={p.post_type === "carousel"} />
+            <MediaUpload accountId={account.id} planId={id} multiple={p.post_type === "carousel"} />
           </div>
           <div className="rounded-lg bg-stone-50 p-3">
             <label className="flex items-start gap-2 text-sm">

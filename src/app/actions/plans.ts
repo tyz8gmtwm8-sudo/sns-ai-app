@@ -216,9 +216,9 @@ export async function reportCompletion(_prev: ActionState, formData: FormData): 
       if (!file.type.startsWith("image/")) return { error: "サムネは画像ファイルを選んでください" };
       if (file.size > MAX_IMAGE_BYTES) return { error: "画像は3.5MB以下にしてください" };
 
-      // Storageに保存（パスの先頭をユーザーIDにすると、本人だけがアクセスできる）
+      // Storageに保存（パスの先頭をアカウントIDにすると、チームのメンバーだけがアクセスできる）
       const ext = file.name.split(".").pop() || "jpg";
-      const path = `${ctx.userId}/${planId}-${Date.now()}.${ext}`;
+      const path = `${ctx.account.id}/${planId}-${Date.now()}.${ext}`;
       const bytes = Buffer.from(await file.arrayBuffer());
       const { error } = await ctx.supabase.storage.from("thumbnails").upload(path, bytes, { contentType: file.type });
       if (error) throw new Error(`サムネの保存に失敗しました: ${error.message}`);
@@ -229,7 +229,8 @@ export async function reportCompletion(_prev: ActionState, formData: FormData): 
     const mediaPaths = formData
       .getAll("media_paths")
       .map(String)
-      .filter((p) => p.startsWith(`${ctx.userId}/`));
+      // アカウントのフォルダ（新しい形）か、本人のフォルダ（古い形）のものだけ受け付ける
+      .filter((p) => p.startsWith(`${ctx.account.id}/`) || p.startsWith(`${ctx.userId}/`));
     await submitCompletion(ctx, planId, finalCaption, thumbnail, { autoPost, mediaPaths });
   } catch (e) {
     return toErrorState(e);

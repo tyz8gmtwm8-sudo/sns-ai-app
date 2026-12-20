@@ -31,8 +31,13 @@ export async function switchAccount(formData: FormData) {
 }
 
 export async function addAccount() {
-  const { supabase, userId } = await requireUser();
-  const { data, error } = await supabase.from("accounts").insert({ user_id: userId }).select("id").single();
+  // 今選んでいるアカウントと同じチームに作る
+  const { supabase, userId, account } = await getOrCreateAccount();
+  const { data, error } = await supabase
+    .from("accounts")
+    .insert({ user_id: userId, team_id: account.team_id })
+    .select("id")
+    .single();
   if (error) throw new Error(`アカウント追加に失敗しました: ${error.message}`);
   await rememberAccount(data.id);
   revalidatePath("/", "layout");
