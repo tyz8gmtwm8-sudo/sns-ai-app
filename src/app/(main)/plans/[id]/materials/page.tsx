@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireOnboardedAccount } from "@/lib/account";
+import { usesStores } from "@/lib/constants";
 import { PLAN_STATUS_LABELS, POST_TYPE_LABELS } from "@/lib/constants";
 import type { Bgm, Cut, Materials, Plan } from "@/lib/types";
 import { MaterialSection } from "./MaterialSection";
@@ -93,7 +94,12 @@ export default async function MaterialsPage({ params }: PageProps<"/plans/[id]/m
                     target="caption"
                     title="キャプション"
                     copyText={m.caption ?? ""}
-                    note={<PlanStorePicker key={p.store_id ?? ""} planId={id} stores={stores} currentId={p.store_id ?? null} />}
+                    // お店を使うジャンルか、すでにお店を選んである企画のときだけ、お店を選ぶ欄を出す
+                    note={
+                      usesStores(account.genres) || p.store_id ? (
+                        <PlanStorePicker key={p.store_id ?? ""} planId={id} stores={stores} currentId={p.store_id ?? null} />
+                      ) : undefined
+                    }
                   >
                     {/* ハッシュタグタブで選び直すとキャプションが変わるので、key で入力欄を作り直して最新にする */}
                     <CaptionEditor key={m.caption ?? ""} name="caption" defaultValue={m.caption ?? ""} />

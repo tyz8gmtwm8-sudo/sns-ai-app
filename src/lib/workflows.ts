@@ -1,5 +1,6 @@
 // 運用サイクルの処理：編集長AIが各AIを順に呼び出し、結果をDBに保存する
 // （要件定義書 7章「運用サイクル」の 1〜7 に対応）
+import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { runIdeaReview, runPlanFromIdea, type AnalysisContext } from "@/lib/agents/planner";
 import { loadIdeasForAI } from "@/lib/ideas";
@@ -153,22 +154,29 @@ export async function adoptPlan(ctx: Ctx, planId: string) {
     .upsert({ user_id: userId, plan_id: planId, ...materials, updated_at: new Date().toISOString() }, { onConflict: "plan_id" });
   if (error) throw new Error(`素材の保存に失敗しました: ${error.message}`);
 
-  // 編集長AIが人間へのタスクを作る
-  const { tasks } = await chiefMakeTasks(account, plan, materials);
-  await supabase.from("tasks").insert(
-    tasks.map((t, i) => ({
-      user_id: userId,
-      account_id: account.id,
-      plan_id: planId,
-      title: t.title,
-      detail: t.detail,
-      link: TASK_LINKS[t.kind]?.(planId) ?? "/dashboard",
-      sort: i,
-    })),
-  );
-
   // 素材ができたことは画面がそのまま切り替わって分かるので、通知は出さない
   await supabase.from("plans").update({ status: "materials_ready" }).eq("id", planId);
+
+  // 編集長AIが人間へのタスクを作る。
+  // 待ち時間を短くするため、画面に結果を返したあとで（裏で）作る。数十秒後にダッシュボードに出る
+  after(async () => {
+    try {
+      const { tasks } = await chiefMakeTasks(account, plan, materials);
+      await supabase.from("tasks").insert(
+        tasks.map((t, i) => ({
+          user_id: userId,
+          account_id: account.id,
+          plan_id: planId,
+          title: t.title,
+          detail: t.detail,
+          link: TASK_LINKS[t.kind]?.(planId) ?? "/dashboard",
+          sort: i,
+        })),
+      );
+    } catch (e) {
+      console.error("タスク作成でエラー", e);
+    }
+  });
 }
 
 // ---------- 素材の一部を再生成する（F-12） ----------
@@ -186,7 +194,7 @@ export async function regenerateMaterial(ctx: Ctx, planId: string, target: Regen
   const plan = await getPlan(supabase, account.id, planId);
   const { data: current } = await supabase.from("materials").select("*").eq("plan_id", planId).single();
   // 写真は採用時に読んでいるので、再生成では文章だけ渡す（速くするため）
-  const ideas = await loadIdeasForAI(supabase, plan.idea_ids ?? [], { withPhotos: false });
+  const ideas = await loadIdeasForAI(supabase, plan.idea_ids ?? []);
   const focus = `${instruction}\n（今回作り直すのは「${TARGET_LABELS[target]}」だけです。今の内容をもとに、指示に沿って変えてください）`;
 
   let update: Partial<Materials>;

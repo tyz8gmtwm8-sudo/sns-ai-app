@@ -5,7 +5,7 @@ import { CreatePostForm } from "./CreatePostForm";
 import { StoreSelect, type StoreOption } from "@/components/stores/StoreSelect";
 import type { Idea } from "@/lib/ideas";
 import { SubmitButton } from "@/components/SubmitButton";
-import { FileDrop } from "@/components/FileDrop";
+import { usesStores } from "@/lib/constants";
 
 // ジャンルごとの、メモの書き方の例
 const MEMO_EXAMPLES: Record<string, string> = {
@@ -27,16 +27,14 @@ export default async function IdeasPage() {
     .eq("account_id", account.id)
     .order("updated_at", { ascending: false });
   const stores = (storeRows ?? []) as StoreOption[];
+  // お店を使わないジャンルでは、お店を選ぶ欄を出さない
+  const showStores = usesStores(account.genres);
   const suggestions = all.filter((i) => i.status === "suggested");
   const unused = all.filter((i) => i.status === "unused");
   const used = all.filter((i) => i.status === "used");
   // 最後にAIが見直した日時（提案かアドバイスのいちばん新しいもの）
   const lastReview = all.map((i) => i.advice_at).filter(Boolean).sort().at(-1);
 
-  // 写真は非公開保存なので、一時的に見られるURL（1時間有効）を作る
-  const paths = [...unused, ...used].flatMap((i) => i.photo_paths);
-  const { data: signed } = paths.length ? await supabase.storage.from("thumbnails").createSignedUrls(paths, 3600) : { data: [] };
-  const urlOf = (path: string) => signed?.find((s) => s.path === path)?.signedUrl ?? undefined;
   const example = account.genres.map((g) => MEMO_EXAMPLES[g]).find(Boolean) ?? MEMO_EXAMPLES["グルメ"];
 
   return (
@@ -46,7 +44,7 @@ export default async function IdeasPage() {
         <div>
           <h1 className="h1">① ネタ帳</h1>
           <p className="mt-1 text-sm text-stone-600">
-            行ったお店や撮った写真の<strong>事実</strong>をメモして、「このネタで投稿を作る」で投稿づくりを始めます。
+            行ったお店や体験したことの<strong>事実</strong>をメモして、「このネタで投稿を作る」で投稿づくりを始めます。
           </p>
         </div>
       </div>
@@ -66,13 +64,8 @@ export default async function IdeasPage() {
             <label className="label" htmlFor="memo">メモ（事実と感想。くわしいほどAIの精度が上がります）</label>
             <textarea id="memo" name="memo" rows={4} className="input" placeholder={example} />
           </div>
-          <div>
-            <label className="label" htmlFor="photos">撮った写真（任意・3枚・合計3.5MBまで）</label>
-            <FileDrop id="photos" name="photos" multiple hint="3枚・合計3.5MBまで" />
-            <p className="mt-1 text-xs text-stone-500">写真があると、AIが「実際に撮れている素材」を見て企画を考えます。</p>
-          </div>
           {/* お店（任意）：登録済みから選ぶか、その場で探して登録する */}
-          <StoreSelect stores={stores} />
+          {showStores && <StoreSelect stores={stores} />}
           <SubmitButton className="btn">ネタ帳に追加</SubmitButton>
         </ActionForm>
       </details>
@@ -87,16 +80,6 @@ export default async function IdeasPage() {
           {unused.map((idea) => (
             <article key={idea.id} className="card space-y-3">
               <div className="flex items-start gap-3">
-                {idea.photo_paths.length > 0 && (
-                  <div className="flex shrink-0 gap-1">
-                    {idea.photo_paths.map((p) =>
-                      urlOf(p) ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img key={p} src={urlOf(p)} alt="" className="h-16 w-16 rounded-lg object-cover" />
-                      ) : null,
-                    )}
-                  </div>
-                )}
                 <div className="min-w-0 flex-1">
                   <h3 className="font-semibold">{idea.title}</h3>
                   {idea.memo ? (
@@ -109,7 +92,7 @@ export default async function IdeasPage() {
 
               {idea.advice && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">💡 {idea.advice}</p>}
 
-              <CreatePostForm ideaId={idea.id} stores={stores} storeId={idea.store_id} />
+              <CreatePostForm ideaId={idea.id} stores={stores} storeId={idea.store_id} showStores={showStores} />
 
               {/* あまり使わない操作は、小さくまとめる */}
               <div className="flex flex-wrap items-start gap-4 border-t border-stone-100 pt-3 text-sm">

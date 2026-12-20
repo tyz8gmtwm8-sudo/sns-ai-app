@@ -1,6 +1,6 @@
 // Gemini API を呼び出す共通関数（サーバー側専用）
 // APIキーは環境変数 GEMINI_API_KEY から読み込み、ブラウザには出さない
-import { ApiError, GoogleGenAI, type GenerateContentParameters, type Part } from "@google/genai";
+import { ApiError, GoogleGenAI, ThinkingLevel, type GenerateContentParameters, type Part } from "@google/genai";
 
 // メインのモデル。2026年10月時点で、無料枠で安定して使えたものを選んでいる
 // （gemini-flash-latest は混雑・利用上限でほぼ使えず、軽いモデルに切り替わっていた）
@@ -8,6 +8,10 @@ import { ApiError, GoogleGenAI, type GenerateContentParameters, type Part } from
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.6-flash";
 // メインのモデルが混雑しているときに切り替える、軽いモデル
 const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite";
+
+// AIが答える前に「考える量」。少ないほど速い（2026年12月の計測：標準 40〜210秒 → LOW 28〜35秒）
+// 環境変数 GEMINI_THINKING_LEVEL で変えられる（MINIMAL / LOW / MEDIUM / HIGH）
+const THINKING_LEVEL = (process.env.GEMINI_THINKING_LEVEL || "LOW") as ThinkingLevel;
 
 // 1回の呼び出しで返事を待つ上限（ミリ秒）
 const REQUEST_TIMEOUT_MS = 45 * 1000;
@@ -123,6 +127,8 @@ export async function generateJson<T>(opts: BaseOptions & { schema: object }): P
       systemInstruction: opts.system,
       responseMimeType: "application/json",
       responseJsonSchema: opts.schema,
+      // 考える量を減らして速くする（キャプション・構成案などの作成は、深く考えなくても十分な品質が出る）
+      thinkingConfig: { thinkingLevel: THINKING_LEVEL },
     },
   });
   const text = res.text;

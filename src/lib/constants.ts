@@ -12,6 +12,15 @@ export const GENRES = [
   "その他",
 ] as const;
 
+// 「お店」の機能（お店の登録・調査、キャプションのお店情報など）を使うジャンル
+// ※「お店アカウント運用」は、ジャンルを追加したとき（第3弾）に選べるようになる
+export const STORE_GENRES = ["グルメ", "旅行", "お店アカウント運用"];
+
+/** 選んでいるジャンルのどれか1つでも「お店」を使うなら true */
+export function usesStores(genres: string[]) {
+  return genres.some((g) => STORE_GENRES.includes(g));
+}
+
 export const POST_TYPE_LABELS: Record<string, string> = {
   reel: "リール",
   carousel: "カルーセル",

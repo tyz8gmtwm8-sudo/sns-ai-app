@@ -1,4 +1,4 @@
-// ネタ帳：AIに渡すために、ネタの文章と写真を読み込む
+// ネタ帳：AIに渡すために、ネタの文章を読み込む
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ImageInput } from "@/lib/gemini";
 
@@ -14,27 +14,17 @@ export type Idea = {
   created_at: string;
 };
 
-// AIに渡す写真の上限（多すぎると時間とAIの利用量が増えるため）
-const MAX_IMAGES = 6;
-
-/** 選ばれたネタを「AIに渡す文章」と「写真」にまとめる */
-export async function loadIdeasForAI(supabase: SupabaseClient, ideaIds: string[], { withPhotos = true } = {}) {
+/**
+ * 選ばれたネタを「AIに渡す文章」にまとめる。
+ * 写真の欄は廃止した（AIに写真を送ると時間がかかるため）。以前の写真もAIには渡さない。
+ * images は、AIの各処理と形を合わせるために空のまま返す。
+ */
+export async function loadIdeasForAI(supabase: SupabaseClient, ideaIds: string[]) {
   if (!ideaIds.length) return { text: "", images: [] as ImageInput[] };
 
-  const { data } = await supabase.from("ideas").select("*").in("id", ideaIds);
-  const ideas = (data ?? []) as Idea[];
+  const { data } = await supabase.from("ideas").select("title, memo").in("id", ideaIds);
+  const ideas = (data ?? []) as Pick<Idea, "title" | "memo">[];
 
-  const text = ideas
-    .map((idea, i) => `## ネタ${i + 1}：${idea.title}\n${idea.memo || "（メモなし）"}${idea.photo_paths.length ? `\n（写真${idea.photo_paths.length}枚を添付）` : ""}`)
-    .join("\n\n");
-
-  const images: ImageInput[] = [];
-  if (withPhotos) {
-    for (const path of ideas.flatMap((idea) => idea.photo_paths).slice(0, MAX_IMAGES)) {
-      const { data: file } = await supabase.storage.from("thumbnails").download(path);
-      if (!file) continue;
-      images.push({ mimeType: file.type || "image/jpeg", base64: Buffer.from(await file.arrayBuffer()).toString("base64") });
-    }
-  }
-  return { text, images };
+  const text = ideas.map((idea, i) => `## ネタ${i + 1}：${idea.title}\n${idea.memo || "（メモなし）"}`).join("\n\n");
+  return { text, images: [] as ImageInput[] };
 }
